@@ -2,6 +2,27 @@
 
 ## 3.10.0
 
+- qwen3-asr computes logits only for the positions it reads when the decoder
+  (`decoder_merged`, or the split layout's `decoder_init`) takes a
+  `num_logits_to_keep` input, instead of running the 151936-wide `lm_head`
+  over the whole prefill and discarding all but a row or two (#155).
+  `craigandrews/qwen3-asr-1.7b-onnx-int4-merged` has it: a 100-token prefill
+  takes 603 ms instead of 720 ms on 4 threads of a Ryzen 7 5700X, with
+  identical transcripts. Models without the input work as before.
+
+- On the CPU, qwen3-asr updates its KV cache in place instead of copying all of
+  it on every decoder step, when the model has a `decoder_gqa.int4.onnx`
+  (onnxruntime's fused `GroupQueryAttention` over `decoder_merged`'s weights).
+  `craigandrews/qwen3-asr-1.7b-onnx-int4-merged` has it since `53a0e32`: on 4
+  threads of a Ryzen 7 5700X, a 3.2 s command with a 50-name prompt takes 0.96 s
+  instead of 1.18 s, 19.5 s of audio 4.02 s instead of 5.17 s, and peak RSS
+  drops from 3.22 to 2.84 GB. CUDA still uses `decoder_merged`.
+
+- Python 3.11 or later is required (was 3.8). The `qwen3_asr` extra requires
+  onnxruntime 1.32, which needs it, and `qwen3_asr_gpu` onnxruntime-gpu 1.26.
+  On onnxruntime 1.18 and 1.19, `decoder_gqa`'s GroupQueryAttention gives
+  wrong results when several tokens are fed on top of a KV cache.
+
 - `--cpu-threads` now defaults to `0`, meaning one thread per physical CPU core
   this process may use, instead of a fixed 4. Hyperthreads are not counted, as a
   second thread on the same core slows inference down, and CPU affinity
