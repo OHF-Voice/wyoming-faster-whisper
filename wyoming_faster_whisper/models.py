@@ -71,6 +71,7 @@ class ModelLoader:
         vad_parameters: Optional[Dict[str, Any]],
         whisper_task: Optional[str] = None,
         sherpa_streaming: bool = False,
+        sherpa_hotwords_score: Optional[float] = None,
         qwen3_asr_streaming: bool = False,
         vad_clip: bool = False,
         vad_clip_threshold: float = 0.5,
@@ -80,6 +81,8 @@ class ModelLoader:
         self.preferred_stt_library = preferred_stt_library
         self.preferred_language = preferred_language
         self.sherpa_streaming = sherpa_streaming
+        # Set when there is a prompt to turn into hotwords (offline sherpa only).
+        self.sherpa_hotwords_score = sherpa_hotwords_score
         self.qwen3_asr_streaming = qwen3_asr_streaming
 
         self.download_dir = Path(download_dir)
@@ -330,6 +333,8 @@ class ModelLoader:
                 local_files_only=local_files_only,
                 cpu_threads=self.cpu_threads,
                 device=self.device,
+                hotwords_score=self.sherpa_hotwords_score,
+                beam_size=self.beam_size,
             )
 
         if stt_library == SttLibrary.ONNX_ASR:

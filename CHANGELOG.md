@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- The `sherpa` backend (Parakeet) now uses `--initial-prompt` and the names from
+  `--hass-token`: they are split into phrases and passed to sherpa-onnx as
+  hotwords, which biases beam search toward them. Set the strength with
+  `--sherpa-hotwords-score` (default 2.0, `0` to disable). With a prompt the
+  backend uses beam search at `--beam-size` instead of greedy search
+  - On synthetic German commands, word error rate 30.6 % → 20.4 % (greedy vs.
+    beam 5 with hotwords), at 178 → 301 ms per command
+  - Beam search is run with sherpa-onnx's `length_reward` of 0.5: without it a
+    TDT model returned an empty transcript for 2 of 40 commands
+  - Needs sherpa-onnx 2.0.2 or later; older versions log a warning and decode
+    without hotwords
+  - Name biasing now also applies to the languages `--stt-library auto` routes
+    to Parakeet, unless `--sherpa-streaming` is set
+
 - `--stt-library auto` now sends French to Parakeet TDT v3 (`sherpa`) instead of
   Whisper `tiny-int8`/`base-int8`, and with `--sherpa-streaming` to its Kroko
   streaming model. French had stayed with Whisper because the recordings used

@@ -1,13 +1,15 @@
 """Code for transcription using the sherpa-onnx library."""
 
 import logging
+import re
 import shutil
 import tarfile
 import tempfile
+import unicodedata
 import urllib.request
 import wave
 from pathlib import Path
-from typing import Optional, Union
+from typing import Dict, List, Optional, Union
 
 import numpy as np
 import sherpa_onnx as so
@@ -41,6 +43,147 @@ _MIN_TAIL_PADDING_SECONDS = 0.66
 _TAIL_PADDING_PROBE_SECONDS = 0.02
 _MAX_TAIL_PADDING_SECONDS = 5.0
 _FALLBACK_TAIL_PADDING_SECONDS = 1.5
+
+# Hotwords: how the --initial-prompt and the Home Assistant names reach Parakeet.
+#
+# A transducer has no prompt to condition on, but sherpa-onnx can bias its beam
+# search toward a list of phrases (a context graph): every token that extends a
+# listed phrase gets a bonus, which is taken back if the phrase is not finished.
+# That only works with modified_beam_search, so a server that has a prompt to
+# give switches the offline recognizer from greedy search to beam search.
+#
+# The default score, DEFAULT_HOTWORDS_SCORE, is in const.py.
+
+# Beam search over a TDT model can prefer a hypothesis that is nothing but blanks:
+# a blank may skip several frames in one step, so it pays for fewer decisions
+# than the speech it skips over. That returned an empty transcript for 2 of 40
+# commands at beam 4, with or without hotwords. A reward of 0.5 per emitted
+# token removed all of them for about 1 point of word error rate; at 2.0 it
+# starts inserting words.
+_BEAM_LENGTH_REWARD = 0.5
+
+# Splits a prompt into phrases. Two of these must never survive inside a
+# hotword anyway: "/" is sherpa-onnx's separator between hotwords, and a word
+# starting with ":" is read as a boosting score.
+_PHRASE_SEPARATORS = re.compile(r"[.,;:!?/\n]+")
+
+# SentencePiece's word-start marker.
+_WORD_START = "▁"
+
+# The first sherpa-onnx that takes hotwords already split into tokens (with no
+# bpe.vocab) and has the length_reward option. Older ones log every hotword as
+# unknown and decode without them.
+_MIN_HOTWORDS_VERSION = (2, 0, 2)
+
+
+def _supports_hotwords(version: str) -> bool:
+    """Whether a sherpa-onnx version string is at least _MIN_HOTWORDS_VERSION."""
+    numbers = []
+    for part in version.split(".")[:3]:
+        digits = re.match(r"\d+", part)
+        numbers.append(int(digits.group()) if digits else 0)
+
+    return tuple(numbers) >= _MIN_HOTWORDS_VERSION
+
+
+class _SentencePieceBpe:
+    """Splits text into the tokens a NeMo BPE model emits, from tokens.txt alone.
+
+    sherpa-onnx only matches a hotword whose tokens are exactly the ones the model
+    would emit for it, so the hotwords have to be split the way the model's own
+    tokenizer splits text. The sherpa-onnx releases of the NeMo models ship only
+    tokens.txt, without the bpe.vocab that sherpa-onnx's own encoder needs. And
+    that encoder picks the split with the best total score, which is unigram
+    behavior: a BPE vocabulary scored by merge order makes it prefer many short
+    pieces ("Licht" -> "▁L ic ht" where the model emits "▁Li cht").
+
+    SentencePiece BPE encodes by repeatedly merging the adjacent pair whose
+    concatenation is the highest-ranked piece, and in these models a piece's id is
+    its rank. So tokens.txt is all that is needed. Checked against the
+    Hugging Face tokenizer of nvidia/parakeet-tdt-0.6b-v3: identical on all 4225
+    distinct words without digits in a German corpus (Home Assistant intents and
+    Wikipedia articles). With digits that tokenizer drops the word start ("7" ->
+    "7"), but the model itself emits one ("3D-Drucker" -> "▁ 3 D - D ru cker",
+    "23" -> "▁ 2 3"), and so does this.
+    """
+
+    def __init__(self, tokens_path: Union[str, Path]) -> None:
+        self.ranks: Dict[str, int] = {}
+        with open(tokens_path, "r", encoding="utf-8") as tokens_file:
+            for line in tokens_file:
+                parts = line.rsplit(maxsplit=1)
+                if len(parts) == 2:
+                    self.ranks[parts[0]] = int(parts[1])
+
+    def encode(self, text: str) -> List[str]:
+        """Tokens for ``text``. Characters the model cannot emit are kept as
+        single-character pieces that are not in the vocabulary."""
+        tokens: List[str] = []
+        for word in unicodedata.normalize("NFKC", text).split():
+            pieces = list(_WORD_START + word)
+            while len(pieces) > 1:
+                best_rank: Optional[int] = None
+                best_index = 0
+                for i in range(len(pieces) - 1):
+                    rank = self.ranks.get(pieces[i] + pieces[i + 1])
+                    if (rank is not None) and (
+                        (best_rank is None) or (rank < best_rank)
+                    ):
+                        best_rank = rank
+                        best_index = i
+
+                if best_rank is None:
+                    break
+
+                pieces[best_index : best_index + 2] = [
+                    pieces[best_index] + pieces[best_index + 1]
+                ]
+
+            tokens.extend(pieces)
+
+        return tokens
+
+    def __contains__(self, token: str) -> bool:
+        return token in self.ranks
+
+
+def prompt_to_hotwords(prompt: str, bpe: _SentencePieceBpe) -> List[str]:
+    """Turn a prompt into hotwords: one space-separated token list per phrase.
+
+    The prompt is split into phrases at punctuation, so both a list of names
+    ("Kitchen, Office.") and example commands ("Turn off the light.") work. A
+    phrase is cut at any token the model cannot emit ("23°"), as no hypothesis
+    could ever complete it. What is left is kept only if it starts at a word and
+    is more than one token long: a single token is a common, short word the model
+    already knows, and boosting it bends unrelated speech toward it.
+    """
+    hotwords: List[str] = []
+    seen = set()
+    for phrase in _PHRASE_SEPARATORS.split(prompt):
+        run: List[str] = []
+        # None flushes the last run.
+        for token in bpe.encode(phrase) + [None]:  # type: ignore[list-item]
+            if (token is not None) and (token in bpe):
+                run.append(token)
+                continue
+
+            # A word start left dangling where the next character was cut off
+            # ("7 +" -> "▁ 7 ▁") would only ever be completed by a number.
+            while run and (run[-1] == _WORD_START):
+                run.pop()
+
+            # A bare number ("14") is left out: boosting digits made the beam
+            # search loop on them ("14 14 14 ...") at a score of 3.
+            has_letters = any(c.isalpha() for c in "".join(run))
+            if has_letters and (len(run) > 1) and run[0].startswith(_WORD_START):
+                hotword = " ".join(run)
+                if hotword not in seen:
+                    seen.add(hotword)
+                    hotwords.append(hotword)
+
+            run = []
+
+    return hotwords
 
 
 def _measure_tail_padding(recognizer: "so.OnlineRecognizer") -> int:
@@ -197,11 +340,45 @@ class SherpaTranscriber(Transcriber):
         local_files_only: bool = False,
         cpu_threads: int = 4,
         device: str = "cpu",
+        hotwords_score: Optional[float] = None,
+        beam_size: int = 5,
     ) -> None:
-        """Initialize model."""
+        """Initialize model.
+
+        With a ``hotwords_score``, the prompt given to transcribe() is turned
+        into hotwords, which needs beam search instead of greedy search.
+        """
         model_dir = _ensure_model(model_id, cache_dir, local_files_only)
         provider = _resolve_provider(device)
         prefer_int8 = provider == "cpu"
+
+        self.bpe: Optional[_SentencePieceBpe] = None
+        decoding: Dict[str, object] = {}
+        if hotwords_score and not _supports_hotwords(so.__version__):
+            _LOGGER.warning(
+                "sherpa-onnx %s cannot take hotwords for this model; need %s or "
+                "later. Transcribing without them.",
+                so.__version__,
+                ".".join(map(str, _MIN_HOTWORDS_VERSION)),
+            )
+            hotwords_score = None
+
+        if hotwords_score:
+            self.bpe = _SentencePieceBpe(model_dir / "tokens.txt")
+            decoding = {
+                "decoding_method": "modified_beam_search",
+                "max_active_paths": max(beam_size, 1),
+                "hotwords_score": hotwords_score,
+            }
+            _LOGGER.debug(
+                "Hotwords enabled: beam size %s, score %s",
+                decoding["max_active_paths"],
+                hotwords_score,
+            )
+
+        # The prompt is the same for every utterance until the names in Home
+        # Assistant change, so its hotwords are built once per prompt.
+        self._hotwords_cache: Dict[str, str] = {}
 
         # Load model. Locate the files by prefix so that both the int8-only
         # releases and model directories that ship an fp32 graph work.
@@ -213,6 +390,7 @@ class SherpaTranscriber(Transcriber):
             tokens=f"{model_dir}/tokens.txt",
             provider=sherpa_session_provider(provider),
             model_type="nemo_transducer",
+            **decoding,
         )
 
         # Prime model so that the first transcription will be fast
@@ -239,10 +417,37 @@ class SherpaTranscriber(Transcriber):
             audio_bytes = wav_file.readframes(wav_file.getnframes())
 
         audio_array = _bytes_to_samples(audio_bytes)
-        stream = self.recognizer.create_stream()
+        stream = self._create_stream(initial_prompt)
         stream.accept_waveform(_RATE, audio_array)
         self.recognizer.decode_stream(stream)
         return stream.result.text
+
+    def _create_stream(self, initial_prompt: Optional[str]) -> "so.OfflineStream":
+        """A stream biased toward the prompt's hotwords, if enabled."""
+        if self.bpe is None:
+            return self.recognizer.create_stream()
+
+        hotwords = self._hotwords(initial_prompt) if initial_prompt else ""
+        if hotwords:
+            stream = self.recognizer.create_stream(hotwords)
+        else:
+            stream = self.recognizer.create_stream()
+
+        stream.set_option("length_reward", str(_BEAM_LENGTH_REWARD))
+        return stream
+
+    def _hotwords(self, prompt: str) -> str:
+        """The prompt as sherpa-onnx's per-stream hotwords string."""
+        hotwords = self._hotwords_cache.get(prompt)
+        if hotwords is None:
+            assert self.bpe is not None
+            phrases = prompt_to_hotwords(prompt, self.bpe)
+            _LOGGER.debug("Hotwords (%s): %s", len(phrases), phrases)
+            hotwords = "/".join(phrases)
+            # One entry: a new prompt means the names changed for good.
+            self._hotwords_cache = {prompt: hotwords}
+
+        return hotwords
 
 
 class SherpaStreamingTranscriber(Transcriber):

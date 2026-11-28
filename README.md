@@ -136,9 +136,11 @@ above have no streaming model, so they stay
 with `faster-whisper` (Bulgarian and Slovak still get Canary when there is
 memory for it, since it does not stream either way).
 
-None of the backends `auto` picks besides `faster-whisper` take a prompt, so
-[name biasing](#biasing-toward-your-home-assistant-names) does not apply to
-them. Pass `--stt-library faster-whisper` (or `qwen3-asr`) to keep it.
+Of the backends `auto` picks, `faster-whisper` takes a prompt and `sherpa` turns
+it into hotwords (not with `--sherpa-streaming`), so
+[name biasing](#biasing-toward-your-home-assistant-names) applies to them.
+`onnx-asr` (Canary) ignores it; pass `--stt-library faster-whisper` (or
+`qwen3-asr`) to keep it for Bulgarian and Slovak.
 
 ## Biasing Toward Your Home Assistant Names
 
@@ -210,8 +212,50 @@ lands in tier 2. Run with `--debug` to see how many names were dropped and the
 exact prompt used. `--initial-prompt` still works and is kept at the front of the
 prompt, ahead of anything discovered from Home Assistant.
 
-This biases `faster-whisper` and `qwen3-asr`, the backends that take a prompt.
-Others ignore it.
+This biases `faster-whisper` and `qwen3-asr`, the backends that take a prompt,
+and `sherpa` (Parakeet), which turns it into hotwords (see
+[Hotwords on sherpa](#hotwords-on-sherpa)). Others ignore it.
+
+### Hotwords on sherpa
+
+Parakeet has no prompt to condition on, but sherpa-onnx can bias its beam search
+toward a list of phrases. When there is a prompt to give, from `--initial-prompt`,
+`--hass-token` or both, the `sherpa` backend splits it into phrases at
+punctuation, splits each phrase into the model's own tokens and passes them as
+hotwords. Every token that continues a hotword gets a bonus, which is taken back
+if the hotword is not finished. Phrases shorter than two tokens are left out:
+those are common words the model already knows, and boosting them bends
+unrelated speech toward them.
+
+Hotwords need beam search, so with a prompt the backend switches from greedy
+search to `--beam-size` (auto: 5, 1 on ARM). Without one nothing changes.
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `--sherpa-hotwords-score` | `2.0` | Bonus per hotword token. `0` turns hotwords off and keeps greedy search. |
+
+Measured on synthetic German commands (two Piper voices, 20 home-automation
+commands, the prompt plus 9 device names), through the server on a Ryzen 7 4700U
+with 4 threads:
+
+| | Word error rate | Commands without a hotword | Median time per command |
+| --- | --- | --- | --- |
+| Greedy, no hotwords | 30.6 % | 14.0 % | 178 ms |
+| Beam 5, hotwords at 2.0 | 20.4 % | 15.1 % | 301 ms |
+
+Names come out right that were mangled before: `Halbach Tablet` → `Halbwach
+Tablet`, `Bambudrucker` → `Bambu Drucker`, `Drei die Drucker` → `3D-Drucker`.
+Raising the score to 3.0 helped the commands further (17.7 %) at no extra cost on
+these 8 neutral ones, but the commands were taken from the prompt itself; with
+hundreds of names from Home Assistant, a strong bias has much more to pull
+toward.
+
+Needs sherpa-onnx 2.0.2 or later; with an older one the server logs a warning
+and transcribes without hotwords. Not available with `--sherpa-streaming`.
+
+The budget of `--hass-prompt-max-tokens` still applies, counted as for Whisper.
+Parakeet has no context limit, so it can be raised; every added name is one more
+thing unrelated speech can be bent toward.
 
 ### Distil-Whisper models are not compatible
 
