@@ -12,7 +12,14 @@ from wyoming.info import AsrModel, AsrProgram, Attribution, Info
 from wyoming.server import AsyncServer, AsyncTcpServer
 
 from . import __version__
-from .const import AUTO_LANGUAGE, AUTO_MODEL, HASS_API_URL, SttLibrary, base_language
+from .const import (
+    AUTO_LANGUAGE,
+    AUTO_MODEL,
+    DEFAULT_HOTWORDS_SCORE,
+    HASS_API_URL,
+    SttLibrary,
+    base_language,
+)
 from .cpu import default_cpu_threads
 from .dispatch_handler import DispatchEventHandler
 from .env_args import ENV_PREFIX
@@ -110,7 +117,8 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--initial-prompt",
         help="Optional text to provide as a prompt for the first window "
-        "(faster-whisper); used as biasing context for entity names (qwen3-asr)",
+        "(faster-whisper); used as biasing context for entity names (qwen3-asr); "
+        "split into hotwords (sherpa)",
     )
     parser.add_argument(
         "--whisper-task",
@@ -179,6 +187,15 @@ def get_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Use sherpa-onnx OnlineRecognizer for true streaming transcription "
         "(sherpa only; requires a streaming model, e.g. a streaming zipformer)",
+    )
+    parser.add_argument(
+        "--sherpa-hotwords-score",
+        type=float,
+        default=DEFAULT_HOTWORDS_SCORE,
+        help="How strongly to bias sherpa-onnx toward the words of "
+        "--initial-prompt and the Home Assistant names, which switches it to "
+        f"beam search (default: {DEFAULT_HOTWORDS_SCORE}, 0 to disable; "
+        "not with --sherpa-streaming)",
     )
     parser.add_argument(
         "--qwen3-asr-streaming",
@@ -315,6 +332,12 @@ async def main() -> None:
         vad_parameters=vad_parameters,
         whisper_task=args.whisper_task,
         sherpa_streaming=args.sherpa_streaming,
+        sherpa_hotwords_score=(
+            args.sherpa_hotwords_score
+            if (args.initial_prompt or args.hass_token)
+            and (args.sherpa_hotwords_score > 0)
+            else None
+        ),
         qwen3_asr_streaming=args.qwen3_asr_streaming,
         vad_clip=vad_clip,
         vad_clip_threshold=args.vad_clip_threshold,

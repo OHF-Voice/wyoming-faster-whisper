@@ -222,6 +222,19 @@ LT_AUSYS_REVISION = "caad00f466c904d9dbfd20d3b7ffc6f0b2fed289"
 LT_AUSYS_LANGUAGES = {"lt"}
 
 
+# How strongly the sherpa backend biases Parakeet toward its hotwords (see
+# sherpa_handler.py). Here rather than there because sherpa-onnx is optional.
+#
+# Measured on synthetic German commands (two Piper voices, 20 home-automation
+# commands; the prompt plus 9 device names as hotwords) at the default beam size
+# of 5: word error rate 30.1% -> 20.4% at 2.0, while 8 commands that contain none
+# of the hotwords went 12.8% -> 15.1%. 3.0 gave 17.7% at the same cost, but the
+# commands were taken from the prompt itself, which flatters a strong bias, and
+# a home with hundreds of names gives it far more to bend unrelated speech
+# toward than these 9. So the default stays at the cautious end.
+DEFAULT_HOTWORDS_SCORE = 2.0
+
+
 class Transcriber(ABC):
     """Base class for transcribers."""
 
