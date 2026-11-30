@@ -35,9 +35,14 @@ class FunASRTranscriber(Transcriber):
         cache_dir: Union[str, Path],
         local_files_only: bool = False,
         device: str = "cpu",
+        hotwords: Optional[str] = None,
+        hotwords_file: Optional[str] = None,
     ) -> None:
         """Initialize model."""
         self._postprocess = rich_transcription_postprocess
+        # 文本层热词纠正（识别后按「错误词=>正确词」替换，长词优先）
+        self._hotwords = hotwords
+        self._hotwords_file = hotwords_file
         self._is_sense_voice = "SenseVoice" in model_id
 
         # Resolve the model directory before handing it to FunASR. Left to
@@ -100,6 +105,12 @@ class FunASRTranscriber(Transcriber):
         gen_kwargs = {"input": audio, "cache": {}, "use_itn": True, "batch_size_s": 300}
         if self._is_sense_voice:
             gen_kwargs["language"] = sense_voice_language(language) or "auto"
+        # 热词纠正解决低音质音频（如微信 8kHz AMR）常见同音错字：
+        # 「关闭布帘」被识别成「关闭不帘/不联/可联」等
+        if self._hotwords:
+            gen_kwargs["postprocess_hotwords"] = self._hotwords
+        if self._hotwords_file:
+            gen_kwargs["postprocess_hotword_file"] = self._hotwords_file
 
         with contextlib.redirect_stdout(sys.stderr):
             result = self.model.generate(**gen_kwargs)

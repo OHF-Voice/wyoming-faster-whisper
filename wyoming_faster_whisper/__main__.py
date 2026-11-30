@@ -114,6 +114,16 @@ def get_parser() -> argparse.ArgumentParser:
         "(faster-whisper); used as biasing context for entity names (qwen3-asr)",
     )
     parser.add_argument(
+        "--funasr-hotwords",
+        help="Optional text-level hotword correction for FunASR: "
+        "explicit mappings 错误词=>正确词, one per line (# comments)",
+    )
+    parser.add_argument(
+        "--funasr-hotwords-file",
+        help="Optional path to a file of FunASR hotword mappings "
+        "(错误词=>正确词 per line, # comments)",
+    )
+    parser.add_argument(
         "--whisper-task",
         default="transcribe",
         help="Task for whisper to do (default: transcribe)",
@@ -357,6 +367,8 @@ async def main() -> None:
         vad_clip_libraries=vad_clip_libraries,
         avg_logprob_cutoff=args.whisper_avg_logprob_cutoff,
         min_words=args.whisper_min_words,
+        funasr_hotwords=args.funasr_hotwords,
+        funasr_hotwords_file=args.funasr_hotwords_file,
     )
 
     _warn_if_prompt_unsupported(args, loader)
