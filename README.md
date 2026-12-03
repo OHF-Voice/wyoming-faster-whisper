@@ -121,8 +121,12 @@ still well ahead of Whisper there (Bulgarian 33.0% against 60.8% for
 `base-int8`).
 
 The other languages Parakeet TDT v3 covers stay with Whisper until they are
-measured the same way. With `--sherpa-streaming`, only languages that have a
-streaming Kroko model (`de`, `en`, `es`, `fr`) go to `sherpa`.
+measured the same way. With `--sherpa-streaming`, German and Spanish go to
+their streaming Kroko models instead of Parakeet; on the same recordings they
+were as accurate (German 5.6% WER, Spanish 2.9%) and finished about 30 ms after
+the audio ended. The other languages above have no streaming model, so they stay
+with `faster-whisper` (Bulgarian and Slovak still get Canary when there is
+memory for it, since it does not stream either way).
 
 None of the backends `auto` picks besides `faster-whisper` take a prompt, so
 [name biasing](#biasing-toward-your-home-assistant-names) does not apply to

@@ -596,7 +596,9 @@ def guess_stt_library(
                 # (or where it still beats Whisper, when Canary can't run).
                 # --sherpa-streaming swaps in the per-language Kroko models, so
                 # a language without one stays with faster-whisper rather than
-                # getting the English model.
+                # getting the English model. Of these languages that leaves de
+                # and es, whose Kroko models did as well as Parakeet v3 on the
+                # same short recordings (WER de 5.6 vs 5.1 %, es 2.9 vs 4.3 %).
                 return SttLibrary.SHERPA
 
             if (
