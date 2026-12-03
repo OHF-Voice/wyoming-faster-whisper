@@ -24,6 +24,14 @@
     covers other than Russian (GigaAM) and Lithuanian (LT_ausys), and loads its
     int8 files on a CPU unless `--onnx-quantization` says otherwise
 
+- The `sherpa` backend no longer keeps CPU cores busy after a transcript either,
+  which 3.9.1 fixed only for `onnx-asr` and `qwen3-asr`. sherpa-onnx creates its
+  onnxruntime sessions itself, but since 1.13.5 it reads their settings from a
+  provider config file, so spinning is now turned off there too, and the
+  `sherpa` extra requires sherpa-onnx 1.13.5 or newer. With Parakeet TDT v3 on a
+  desktop CPU, each transcript had left about 0.2 core-seconds of spinning in
+  the second after it; now there is none, for about 15 ms more per command
+
 - `--debug` no longer writes the Home Assistant token into the log; the
   startup line shows `hass_token='<redacted>'` instead
 
@@ -67,6 +75,11 @@
   `transformers` backend also loads about 0.6 s faster and uses about 130 MB
   less memory, but transcribes short commands about 2% slower. Other backends
   are unchanged in speed
+
+- The Docker image now includes the `funasr` backend, as the Home Assistant app
+  already does, so under `--stt-library auto` Chinese, Cantonese, Japanese and
+  Korean use SenseVoice there too instead of Whisper. The image is about 570 MB
+  larger, and SenseVoice downloads about 900 MB the first time it is used
 
 - Add `--qwen3-asr-streaming`, which transcribes `qwen3-asr` while the audio is
   still arriving: all audio so far is decoded again every 2 seconds, each pass
