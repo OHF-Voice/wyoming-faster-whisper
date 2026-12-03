@@ -1,4 +1,5 @@
 *
 !wyoming_faster_whisper/*.py
+!wyoming_faster_whisper/sherpa_session.cfg
 !pyproject.toml
 !docker_run.sh
