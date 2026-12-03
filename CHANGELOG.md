@@ -24,6 +24,9 @@
     covers other than Russian (GigaAM) and Lithuanian (LT_ausys), and loads its
     int8 files on a CPU unless `--onnx-quantization` says otherwise
 
+- `--debug` no longer writes the Home Assistant token into the log; the
+  startup line shows `hass_token='<redacted>'` instead
+
 - `--cpu-threads` now defaults to `0`, meaning one thread per physical CPU core
   this process may use, instead of a fixed 4. Hyperthreads are not counted, as a
   second thread on the same core slows inference down, and CPU affinity

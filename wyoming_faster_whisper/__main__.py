@@ -243,6 +243,25 @@ def get_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# Options whose values must never reach the log.
+SECRET_ARGS = ("hass_token",)
+
+
+def redacted(args: argparse.Namespace) -> argparse.Namespace:
+    """A copy of ``args`` that is safe to log: secrets are masked.
+
+    The arguments are logged at startup with --debug, and a long-lived Home
+    Assistant token in that line ends up wherever the log goes (a bug report, a
+    forum post), where it gives full access to the home.
+    """
+    safe = argparse.Namespace(**vars(args))
+    for name in SECRET_ARGS:
+        if getattr(safe, name, None):
+            setattr(safe, name, "<redacted>")
+
+    return safe
+
+
 async def main() -> None:
     """Main entry point."""
     args = parse_args_with_env(get_parser())
@@ -254,7 +273,7 @@ async def main() -> None:
     logging.basicConfig(
         level=logging.DEBUG if args.debug else logging.INFO, format=args.log_format
     )
-    _LOGGER.debug(args)
+    _LOGGER.debug(redacted(args))
 
     args.stt_library = SttLibrary(args.stt_library)
 
