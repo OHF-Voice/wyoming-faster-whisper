@@ -12,11 +12,16 @@ import pytest
 
 from wyoming_faster_whisper.__main__ import _warn_if_language_unsupported
 from wyoming_faster_whisper.const import (
+    CANARY_AUTO_LANGUAGES,
+    CANARY_LANGUAGES,
+    CANARY_MIN_MEMORY_BYTES,
+    CANARY_MODEL,
     GIGAAM_LANGUAGES,
     KROKO_STREAMING_LANGUAGES,
     LT_AUSYS_LANGUAGES,
     LT_AUSYS_MODEL,
     LT_AUSYS_REVISION,
+    PARAKEET_AUTO_LANGUAGES,
     PARAKEET_LANGUAGES,
     QWEN3_ASR_LANGUAGES,
     SENSE_VOICE_LANGUAGES,
@@ -64,8 +69,15 @@ def _guess(preferred, language, model=None, **avail):
         ("en", SttLibrary.SHERPA),
         ("ru", SttLibrary.ONNX_ASR),
         ("lt", SttLibrary.ONNX_ASR),
-        # Everything else defaults to faster-whisper.
-        ("de", SttLibrary.FASTER_WHISPER),
+        # Parakeet v3 where its own language detection was measured reliable.
+        ("de", SttLibrary.SHERPA),
+        ("pl", SttLibrary.SHERPA),
+        # Canary's languages, with no memory figure: Parakeet v3 instead.
+        ("bg", SttLibrary.SHERPA),
+        # Everything else defaults to faster-whisper, including Parakeet
+        # languages that were not measured on short commands.
+        ("fr", SttLibrary.FASTER_WHISPER),
+        ("cs", SttLibrary.FASTER_WHISPER),
         (None, SttLibrary.FASTER_WHISPER),
     ],
 )
@@ -92,10 +104,97 @@ def test_onnx_asr_default_model_is_lt_ausys_for_lithuanian_only() -> None:
     # Keyed on the base language, so a hand-typed "lt-LT" routes the same.
     assert guess_model(SttLibrary.ONNX_ASR, "lt", is_arm=False) == LT_AUSYS_MODEL
     assert guess_model(SttLibrary.ONNX_ASR, "lt-LT", is_arm=False) == LT_AUSYS_MODEL
-    for language in ("ru", "en", None):
+    for language in ("ru", None):
         assert (
             guess_model(SttLibrary.ONNX_ASR, language, is_arm=False) == "gigaam-v2-rnnt"
         )
+
+
+@pytest.mark.parametrize("language", ["bg", "sk", "sk-SK", "de", "en", "uk"])
+def test_onnx_asr_default_model_is_canary_for_its_other_languages(language) -> None:
+    assert guess_model(SttLibrary.ONNX_ASR, language, is_arm=False) == CANARY_MODEL
+
+
+# --- AUTO: Parakeet v3 and Canary routing -----------------------------------
+
+_ENOUGH = CANARY_MIN_MEMORY_BYTES
+_TOO_LITTLE = CANARY_MIN_MEMORY_BYTES - 1
+
+
+@pytest.mark.parametrize("language", sorted(PARAKEET_AUTO_LANGUAGES))
+def test_auto_sends_measured_parakeet_languages_to_sherpa(language) -> None:
+    # Memory doesn't matter for these: Canary was not better on them.
+    assert _guess(SttLibrary.AUTO, language, memory_bytes=_ENOUGH) == SttLibrary.SHERPA
+    assert _guess(SttLibrary.AUTO, language) == SttLibrary.SHERPA
+
+
+@pytest.mark.parametrize("language", sorted(PARAKEET_AUTO_LANGUAGES))
+def test_auto_parakeet_languages_fall_back_when_sherpa_missing(language) -> None:
+    assert (
+        _guess(SttLibrary.AUTO, language, has_sherpa=False) == SttLibrary.FASTER_WHISPER
+    )
+
+
+@pytest.mark.parametrize("language", sorted(CANARY_AUTO_LANGUAGES))
+def test_auto_sends_canary_languages_to_onnx_asr_with_enough_memory(language) -> None:
+    assert (
+        _guess(SttLibrary.AUTO, language, memory_bytes=_ENOUGH) == SttLibrary.ONNX_ASR
+    )
+
+
+@pytest.mark.parametrize("memory_bytes", [_TOO_LITTLE, None])
+@pytest.mark.parametrize("language", sorted(CANARY_AUTO_LANGUAGES))
+def test_auto_canary_languages_use_parakeet_without_the_memory(
+    language, memory_bytes
+) -> None:
+    # Unknown memory counts as too little: a 4 GB board must not get Canary.
+    assert (
+        _guess(SttLibrary.AUTO, language, memory_bytes=memory_bytes)
+        == SttLibrary.SHERPA
+    )
+
+
+def test_auto_canary_languages_use_parakeet_without_onnx_asr() -> None:
+    assert (
+        _guess(SttLibrary.AUTO, "bg", memory_bytes=_ENOUGH, has_onnx_asr=False)
+        == SttLibrary.SHERPA
+    )
+    assert (
+        _guess(
+            SttLibrary.AUTO,
+            "bg",
+            memory_bytes=_ENOUGH,
+            has_onnx_asr=False,
+            has_sherpa=False,
+        )
+        == SttLibrary.FASTER_WHISPER
+    )
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        # Kroko has streaming models for these, as it does for English.
+        ("en", SttLibrary.SHERPA),
+        ("de", SttLibrary.SHERPA),
+        ("es", SttLibrary.SHERPA),
+        # No streaming model: sherpa would hand them the English one.
+        ("pl", SttLibrary.FASTER_WHISPER),
+        ("bg", SttLibrary.FASTER_WHISPER),
+    ],
+)
+def test_auto_with_sherpa_streaming_keeps_languages_without_a_kroko_model(
+    language, expected
+) -> None:
+    assert _guess(SttLibrary.AUTO, language, sherpa_streaming=True) == expected
+
+
+def test_auto_with_sherpa_streaming_still_prefers_canary() -> None:
+    # Canary isn't a sherpa model, so streaming doesn't affect it.
+    assert (
+        _guess(SttLibrary.AUTO, "bg", sherpa_streaming=True, memory_bytes=_ENOUGH)
+        == SttLibrary.ONNX_ASR
+    )
 
 
 def test_auto_with_explicit_model_skips_per_language_selection() -> None:
@@ -292,7 +391,7 @@ def _loader(**kwargs) -> ModelLoader:
         model="Systran/faster-whisper-base",
         compute_type="default",
         onnx_quantization=kwargs.pop("onnx_quantization", None),
-        device="cpu",
+        device=kwargs.pop("device", "cpu"),
         beam_size=5,
         cpu_threads=4,
         initial_prompt=None,
@@ -349,6 +448,22 @@ def test_onnx_quantization_overrides_the_lt_ausys_default(monkeypatch) -> None:
     kwargs = _onnx_asr_kwargs(monkeypatch, LT_AUSYS_MODEL, onnx_quantization="fp16")
     assert kwargs["quantization"] == "fp16"
     assert kwargs["revision"] == LT_AUSYS_REVISION
+
+
+def test_canary_loads_int8_on_cpu(monkeypatch) -> None:
+    kwargs = _onnx_asr_kwargs(monkeypatch, CANARY_MODEL)
+    assert kwargs["quantization"] == "int8"
+    assert kwargs["revision"] is None
+
+
+def test_canary_keeps_fp32_on_gpu(monkeypatch) -> None:
+    kwargs = _onnx_asr_kwargs(monkeypatch, CANARY_MODEL, device="cuda")
+    assert kwargs["quantization"] is None
+
+
+def test_onnx_quantization_overrides_the_canary_default(monkeypatch) -> None:
+    kwargs = _onnx_asr_kwargs(monkeypatch, CANARY_MODEL, onnx_quantization="fp16")
+    assert kwargs["quantization"] == "fp16"
 
 
 def test_other_onnx_asr_models_are_not_pinned(monkeypatch) -> None:
@@ -425,6 +540,7 @@ def _languages(
     *,
     sherpa_streaming=False,
     qwen3_asr_streaming=False,
+    memory_bytes=None,
     **avail,
 ) -> set:
     """Report what a configuration would advertise, with backends faked."""
@@ -447,6 +563,8 @@ def _languages(
     # _available_backends is memoized, so seeding the cache stands in for
     # whichever extras happen to be installed in the test environment.
     loader._available = {**_ALL_AVAILABLE, **avail}  # noqa: SLF001
+    # Likewise for this machine's memory, which would otherwise decide Canary.
+    loader.memory_bytes = memory_bytes
     return loader.supported_languages()
 
 
@@ -472,7 +590,10 @@ def test_auto_does_not_report_qwen3_only_languages() -> None:
 @pytest.mark.parametrize(
     ("library", "expected"),
     [
-        (SttLibrary.ONNX_ASR, GIGAAM_LANGUAGES | LT_AUSYS_LANGUAGES),
+        (
+            SttLibrary.ONNX_ASR,
+            GIGAAM_LANGUAGES | LT_AUSYS_LANGUAGES | CANARY_LANGUAGES,
+        ),
         (SttLibrary.FUNASR, SENSE_VOICE_LANGUAGES),
         (SttLibrary.SHERPA, PARAKEET_LANGUAGES),
         (SttLibrary.QWEN3_ASR, QWEN3_ASR_LANGUAGES),
@@ -618,7 +739,9 @@ def test_auto_with_explicit_model_reports_the_whisper_list() -> None:
         ("lt-LT", SttLibrary.ONNX_ASR),
         # Cantonese must not be flattened to Mandarin on the way through.
         ("zh-HK", SttLibrary.FUNASR),
-        ("de-CH", SttLibrary.FASTER_WHISPER),
+        ("de-CH", SttLibrary.SHERPA),
+        ("pt-BR", SttLibrary.SHERPA),
+        ("fr-FR", SttLibrary.FASTER_WHISPER),
     ],
 )
 def test_locale_codes_route_like_their_base_language(language, expected) -> None:
@@ -688,4 +811,12 @@ def test_auto_reports_lithuanian_through_onnx_asr() -> None:
     # lt is reported either way (Whisper has a token for it); this pins the
     # explicit backend's list, which now has two default models behind it.
     assert "lt" in _languages(has_onnx_asr=True)
-    assert _languages(SttLibrary.ONNX_ASR) == GIGAAM_LANGUAGES | LT_AUSYS_LANGUAGES
+    assert _languages(SttLibrary.ONNX_ASR) == (
+        GIGAAM_LANGUAGES | LT_AUSYS_LANGUAGES | CANARY_LANGUAGES
+    )
+
+
+@pytest.mark.parametrize("memory_bytes", [CANARY_MIN_MEMORY_BYTES, None])
+def test_auto_reports_canary_languages_either_way(memory_bytes) -> None:
+    # Whichever of Canary and Parakeet they end up on, both can transcribe them.
+    assert CANARY_AUTO_LANGUAGES <= _languages(memory_bytes=memory_bytes)

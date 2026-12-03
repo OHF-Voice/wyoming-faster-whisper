@@ -9,11 +9,16 @@ from pathlib import Path
 from typing import AbstractSet, Any, Dict, Optional, Set, Tuple, Union
 
 from .const import (
+    CANARY_AUTO_LANGUAGES,
+    CANARY_LANGUAGES,
+    CANARY_MIN_MEMORY_BYTES,
+    CANARY_MODEL,
     GIGAAM_LANGUAGES,
     KROKO_STREAMING_LANGUAGES,
     LT_AUSYS_LANGUAGES,
     LT_AUSYS_MODEL,
     LT_AUSYS_REVISION,
+    PARAKEET_AUTO_LANGUAGES,
     PARAKEET_LANGUAGES,
     QWEN3_ASR_LANGUAGES,
     SENSE_VOICE_LANGUAGES,
@@ -25,6 +30,7 @@ from .const import (
 from .device import is_gpu, resolve_compute_type
 from .faster_whisper_handler import FasterWhisperTranscriber
 from .languages import WHISPER_LANGUAGES
+from .memory import total_memory_bytes
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,6 +110,8 @@ class ModelLoader:
         )
         self._stt_library: Dict[Optional[str], SttLibrary] = {}
         self._available: Optional[Dict[str, bool]] = None
+        # Decides whether `auto` can afford Canary (see guess_stt_library).
+        self.memory_bytes = total_memory_bytes()
 
     def resolve_stt_library(self, language: Optional[str] = None) -> SttLibrary:
         """Resolve which speech-to-text library will be used for a language.
@@ -123,6 +131,8 @@ class ModelLoader:
             self.model,
             language,
             **self._available_backends(),
+            sherpa_streaming=self.sherpa_streaming,
+            memory_bytes=self.memory_bytes,
         )
         self._stt_library[language] = stt_library
         return stt_library
@@ -330,10 +340,14 @@ class ModelLoader:
             # as fp32 on a 119-command intent exam, 1.7x faster and 0.7 GB
             # instead of 2.5 GB. A GPU keeps fp32, as the sherpa backend does
             # with its int8 preference.
+            #
+            # Canary likewise: its int8 files are the ones that were measured
+            # (a 1 GB download, 1.8 GB peak on a Raspberry Pi 5); the fp32
+            # encoder alone is 3.3 GB.
             quantization = self.onnx_quantization
             if (
                 (quantization is None)
-                and (model == LT_AUSYS_MODEL)
+                and (model in (LT_AUSYS_MODEL, CANARY_MODEL))
                 and not is_gpu(self.device)
             ):
                 quantization = "int8"
@@ -487,9 +501,9 @@ def library_languages(
         return KROKO_STREAMING_LANGUAGES if streaming else PARAKEET_LANGUAGES
 
     if stt_library == SttLibrary.ONNX_ASR:
-        # Two default models, chosen per language in guess_model: GigaAM for
-        # Russian, LT_ausys for Lithuanian.
-        return GIGAAM_LANGUAGES | LT_AUSYS_LANGUAGES
+        # Default models chosen per language in guess_model: GigaAM for
+        # Russian, LT_ausys for Lithuanian, Canary for the rest of its 25.
+        return GIGAAM_LANGUAGES | LT_AUSYS_LANGUAGES | CANARY_LANGUAGES
 
     if stt_library == SttLibrary.FUNASR:
         return SENSE_VOICE_LANGUAGES
@@ -527,6 +541,8 @@ def guess_stt_library(
     has_onnx_asr: bool,
     has_funasr: bool,
     has_qwen3_asr: bool = False,
+    sherpa_streaming: bool = False,
+    memory_bytes: Optional[int] = None,
 ) -> SttLibrary:
     """Resolve which speech-to-text library to use.
 
@@ -534,6 +550,9 @@ def guess_stt_library(
     available specialized backend for the language; otherwise faster-whisper.
     A non-AUTO library falls back to faster-whisper when its dependency is
     missing.
+
+    ``memory_bytes`` is the memory this process may use (None when unknown);
+    Canary is only chosen when it is at least CANARY_MIN_MEMORY_BYTES.
     """
     if preferred_stt_library == SttLibrary.AUTO:
         if model is None:  # auto-select a per-language backend
@@ -554,8 +573,30 @@ def guess_stt_library(
                 return SttLibrary.ONNX_ASR
 
             if (base == "en") and has_sherpa:
-                # Prefer Parakeet via sherpa for English. The v3 Parakeet model
-                # claims to auto detect other languages, but it doesn't work.
+                # Prefer Parakeet via sherpa for English.
+                return SttLibrary.SHERPA
+
+            if (
+                (base in CANARY_AUTO_LANGUAGES)
+                and has_onnx_asr
+                and (memory_bytes is not None)
+                and (memory_bytes >= CANARY_MIN_MEMORY_BYTES)
+            ):
+                # Canary, with the language forced: Parakeet v3 too often
+                # transcribes these as a neighbouring language. Numbers in const.
+                return SttLibrary.ONNX_ASR
+
+            if (
+                (base in (PARAKEET_AUTO_LANGUAGES | CANARY_AUTO_LANGUAGES))
+                and has_sherpa
+                and ((not sherpa_streaming) or (base in KROKO_STREAMING_LANGUAGES))
+            ):
+                # Parakeet v3 via sherpa, which picks the language from the
+                # audio itself; only languages where that was measured to work
+                # (or where it still beats Whisper, when Canary can't run).
+                # --sherpa-streaming swaps in the per-language Kroko models, so
+                # a language without one stays with faster-whisper rather than
+                # getting the English model.
                 return SttLibrary.SHERPA
 
             if (
@@ -656,6 +697,9 @@ def guess_model(
             # Whisper pays a fixed 30 s window per utterance, which on a CPU
             # is the 3.5 s; a transducer processes only the audio it is given.
             return LT_AUSYS_MODEL
+
+        if (base != "ru") and (base in CANARY_LANGUAGES):
+            return CANARY_MODEL
 
         return "gigaam-v2-rnnt"
 

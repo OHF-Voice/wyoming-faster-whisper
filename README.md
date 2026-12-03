@@ -68,7 +68,7 @@ Pinning a backend narrows it:
 | `sherpa` | 25 (Parakeet TDT v3) |
 | `sherpa --sherpa-streaming` | `de`, `en`, `es`, `fr` (the published Kroko models) |
 | `funasr` | `en`, `ja`, `ko`, `yue`, `zh`, `zh-CN`, `zh-HK`, `zh-TW` (SenseVoice) |
-| `onnx-asr` | `ru` (GigaAM), `lt` (LT_ausys) |
+| `onnx-asr` | `ru` (GigaAM), `lt` (LT_ausys), and Canary-1b-v2's other 23 |
 
 `--language` is checked against this list at startup, and a region-qualified code
 is accepted everywhere — `en-US` selects the same backend and model as `en`, and
@@ -85,6 +85,48 @@ treats `yue` and `zh` as unrelated languages, and `home-assistant/intents` ships
 `yue` can never be reached by a Cantonese pipeline. Both Cantonese-capable
 backends (`funasr`, `qwen3-asr`) advertise `zh-HK` and decode it as Cantonese,
 while `zh-CN` and `zh-TW` still fall through to Mandarin.
+
+## Which Backend `auto` Picks
+
+Under `--stt-library auto` (the default) the backend and model are chosen per
+language, from whichever extras are installed:
+
+| Language | Backend and model |
+| --- | --- |
+| `en` | `sherpa`: Parakeet TDT v2 |
+| `de`, `es`, `hu`, `it`, `nl`, `pl`, `pt`, `ro` | `sherpa`: Parakeet TDT v3 |
+| `bg`, `sk` | `onnx-asr`: Canary-1b-v2 (int8) with at least 5 GiB of memory, otherwise Parakeet TDT v3 |
+| `ru` | `onnx-asr`: GigaAM |
+| `lt` | `onnx-asr`: LT_ausys |
+| `zh`, `yue`, `ja`, `ko` | `funasr`: SenseVoice |
+| everything else | `faster-whisper`: `tiny-int8` on ARM, `base-int8` otherwise |
+
+Parakeet TDT v3 decides the language from the audio itself; it cannot be told
+which one to expect. On short commands that was measured to be reliable for the
+languages above: on 541 recordings of 0.6–3.5 s from 11 speakers it picked
+another language twice, and it was more accurate than every Whisper size up to
+`small` (for example German 5.1% WER against 21.8% for `base-int8`, Hungarian 6.8%
+against 51.7%). On a Raspberry Pi 5 it answered a 3–5 s command in 0.4–0.6 s,
+against 3.5 s for `tiny-int8`.
+
+For Bulgarian and Slovak it often is not: it transcribed 30% of the Bulgarian
+and over a third of the Slovak recordings as Polish or Russian. Canary-1b-v2
+covers the same languages but takes the language as part of its prompt, which
+brings that to under 4% (Bulgarian 9.6% WER, Slovak 17.9%). It needs more: a
+1 GB download and 1.8 GB of memory, against 1.0 GB for Parakeet, and 0.65 s
+rather than 0.36 s for a 3 s command on a Raspberry Pi 5. So it is only chosen
+when the machine (or the container's memory limit) has at least 5 GiB, which
+leaves out 4 GB boards like the Home Assistant Green. Without it Parakeet is
+still well ahead of Whisper there (Bulgarian 33.0% against 60.8% for
+`base-int8`).
+
+The other languages Parakeet TDT v3 covers stay with Whisper until they are
+measured the same way. With `--sherpa-streaming`, only languages that have a
+streaming Kroko model (`de`, `en`, `es`, `fr`) go to `sherpa`.
+
+None of the backends `auto` picks besides `faster-whisper` take a prompt, so
+[name biasing](#biasing-toward-your-home-assistant-names) does not apply to
+them. Pass `--stt-library faster-whisper` (or `qwen3-asr`) to keep it.
 
 ## Biasing Toward Your Home Assistant Names
 

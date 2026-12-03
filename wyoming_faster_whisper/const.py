@@ -221,6 +221,50 @@ LT_AUSYS_MODEL = "RobertasTa/lt-ausys"
 LT_AUSYS_REVISION = "caad00f466c904d9dbfd20d3b7ffc6f0b2fed289"
 LT_AUSYS_LANGUAGES = {"lt"}
 
+# Canary-1b-v2 (NVIDIA, via onnx-asr): the same 25 languages as Parakeet TDT v3,
+# but the language is part of its prompt, so it transcribes the language it is
+# asked for instead of guessing. The onnx-asr backend uses it for every one of
+# them that GigaAM (ru) and LT_ausys (lt) don't cover.
+CANARY_MODEL = "nemo-canary-1b-v2"
+CANARY_LANGUAGES = set(PARAKEET_LANGUAGES)
+
+# Languages `--stt-library auto` sends to Parakeet TDT v3 (sherpa). Parakeet
+# picks the language from the audio itself, which was why it was limited to
+# English in January 2026; these are the ones where that was measured to be reliable on
+# short utterances. On 541 recordings of 0.6-3.5 s (OHF voice-datasets, 11
+# speakers) it chose another language twice, and it was more accurate than
+# every Whisper size up to small:
+#
+#   WER %     tiny-int8  base-int8  small-int8  Parakeet v3
+#   de           36.0       21.8       11.2         5.1
+#   es           19.7        8.4        5.2         4.3
+#   hu           71.8       51.7       23.1         6.8
+#   it           36.0       17.4        9.0         2.8
+#   nl        8.4-34.9   8.4-14.6     2.2-7.9     1.7-3.8
+#   pl       22.7-25.3  10.2-11.5     3.0-4.3     2.4-3.1
+#   pt       18.1-56.7   8.2-43.6    3.3-21.2    2.4-14.6
+#   ro           57.0       40.6       26.3        10.2
+#
+# On a Raspberry Pi 5 (4 threads) a 3-5 s command took 0.4-0.6 s, against
+# 3.5 s for the Whisper tiny-int8 it replaces there.
+PARAKEET_AUTO_LANGUAGES = {"de", "es", "hu", "it", "nl", "pl", "pt", "ro"}
+
+# Languages where Parakeet v3 often transcribes the wrong language on short
+# utterances (bg: 30% of them, drifting to Polish and Russian; sk: 33-42%,
+# drifting to Polish), and nothing at decode time stops it: masking off-alphabet
+# tokens and priming its decoder with the language were both tried and barely
+# helped. `auto` sends them to Canary, where the language is forced, when
+# there is memory for it (WER bg 9.6 %, sk 17.9 %, wrong language 1.7 % / 3.3 %).
+# Otherwise Parakeet still beats Whisper base there (bg 33.0 vs 60.8 %, sk 56.4
+# vs 65.7 %).
+CANARY_AUTO_LANGUAGES = {"bg", "sk"}
+
+# Canary int8 peaked at 1.8 GB on a Raspberry Pi 5, against 1.0 GB for
+# Parakeet. Machines with less total memory than this (4 GB boards such as
+# the Home Assistant Green, whose MemTotal is ~3.8 GiB) keep Parakeet; 6 GB
+# and up get Canary.
+CANARY_MIN_MEMORY_BYTES = 5 * 1024**3
+
 
 class Transcriber(ABC):
     """Base class for transcribers."""
