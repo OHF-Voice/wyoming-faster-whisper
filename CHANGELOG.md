@@ -2,6 +2,28 @@
 
 ## 3.10.0
 
+- `--stt-library auto` now sends German, Spanish, Hungarian, Italian, Dutch,
+  Polish, Portuguese, and Romanian to Parakeet TDT v3 (`sherpa`) instead of
+  Whisper, and Bulgarian and Slovak to Canary-1b-v2 (`onnx-asr`, int8) on
+  machines with at least 5 GiB of memory, or Parakeet TDT v3 otherwise. Parakeet
+  was limited to English because it picks the language from the audio itself;
+  on short commands that was measured reliable for these eight languages, while
+  for Bulgarian and Slovak it often answered in Polish or Russian, which Canary
+  avoids by taking the language as part of its prompt. See "Which Backend
+  `auto` Picks" in the README for the numbers
+  - On 721 recordings of 0.6-3.5 s (13 speakers, 10 languages), mean WER was
+    6.5% as routed (11.3% where Bulgarian and Slovak fall back to Parakeet),
+    against 40.9% for the `tiny-int8` and 27.9% for the `base-int8` they
+    replace. On a Raspberry Pi 5 a command took 0.4-0.7 s instead of 3.5 s
+  - Name biasing (`--hass-token`, `--initial-prompt`) only applies to
+    `faster-whisper` and `qwen3-asr`, so pass `--stt-library faster-whisper` to
+    keep it for these languages
+  - With `--sherpa-streaming`, only languages with a streaming Kroko model
+    (`de`, `es`) move to `sherpa`
+  - `--stt-library onnx-asr` defaults to Canary-1b-v2 for every language it
+    covers other than Russian (GigaAM) and Lithuanian (LT_ausys), and loads its
+    int8 files on a CPU unless `--onnx-quantization` says otherwise
+
 - `--debug` no longer writes the Home Assistant token into the log; the
   startup line shows `hass_token='<redacted>'` instead
 
