@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.10.1
+
+- Fix the Docker image failing to start with `--stt-library sherpa`
+  ("Failed to open provider config file: .../sherpa_session.cfg"): the provider
+  config file added in 3.10.0 was left out of the image. The Python package and
+  the Home Assistant app were not affected
+
 ## 3.10.0
 
 - `--stt-library auto` now sends German, Spanish, Hungarian, Italian, Dutch,
