@@ -94,7 +94,7 @@ language, from whichever extras are installed:
 | Language | Backend and model |
 | --- | --- |
 | `en` | `sherpa`: Parakeet TDT v2 |
-| `de`, `es`, `hu`, `it`, `nl`, `pl`, `pt`, `ro` | `sherpa`: Parakeet TDT v3 |
+| `de`, `es`, `fr`, `hu`, `it`, `nl`, `pl`, `pt`, `ro` | `sherpa`: Parakeet TDT v3 |
 | `bg`, `sk` | `onnx-asr`: Canary-1b-v2 (int8) with at least 5 GiB of memory, otherwise Parakeet TDT v3 |
 | `ru` | `onnx-asr`: GigaAM |
 | `lt` | `onnx-asr`: LT_ausys |
@@ -109,6 +109,12 @@ another language twice, and it was more accurate than every Whisper size up to
 against 51.7%). On a Raspberry Pi 5 it answered a 3–5 s command in 0.4–0.6 s,
 against 3.5 s for `tiny-int8`.
 
+French has no speaker in those recordings, so it was measured on 217 spoken
+voice-assistant commands from 55 speakers in
+[Speech-MASSIVE](https://huggingface.co/datasets/FBK-MT/Speech-MASSIVE) instead:
+8.1% WER against 46.5% for `tiny-int8`, 26.4% for `base-int8`, and 13.6% for
+`small-int8`. English came out for 2 of the 217.
+
 For Bulgarian and Slovak it often is not: it transcribed 30% of the Bulgarian
 and over a third of the Slovak recordings as Polish or Russian. Canary-1b-v2
 covers the same languages but takes the language as part of its prompt, which
@@ -121,10 +127,12 @@ still well ahead of Whisper there (Bulgarian 33.0% against 60.8% for
 `base-int8`).
 
 The other languages Parakeet TDT v3 covers stay with Whisper until they are
-measured the same way. With `--sherpa-streaming`, German and Spanish go to
-their streaming Kroko models instead of Parakeet; on the same recordings they
-were as accurate (German 5.6% WER, Spanish 2.9%) and finished about 30 ms after
-the audio ended. The other languages above have no streaming model, so they stay
+measured the same way. With `--sherpa-streaming`, German, Spanish, and French
+go to their streaming Kroko models instead of Parakeet; on the same recordings
+they were about as accurate (German 5.6% WER and Spanish 2.9% on the
+voice-datasets, French 9.4% on Speech-MASSIVE with greedy decoding), and German
+and Spanish finished about 30 ms after the audio ended. The other languages
+above have no streaming model, so they stay
 with `faster-whisper` (Bulgarian and Slovak still get Canary when there is
 memory for it, since it does not stream either way).
 
