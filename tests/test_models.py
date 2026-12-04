@@ -72,11 +72,11 @@ def _guess(preferred, language, model=None, **avail):
         # Parakeet v3 where its own language detection was measured reliable.
         ("de", SttLibrary.SHERPA),
         ("pl", SttLibrary.SHERPA),
+        ("fr", SttLibrary.SHERPA),
         # Canary's languages, with no memory figure: Parakeet v3 instead.
         ("bg", SttLibrary.SHERPA),
         # Everything else defaults to faster-whisper, including Parakeet
         # languages that were not measured on short commands.
-        ("fr", SttLibrary.FASTER_WHISPER),
         ("cs", SttLibrary.FASTER_WHISPER),
         (None, SttLibrary.FASTER_WHISPER),
     ],
@@ -178,6 +178,7 @@ def test_auto_canary_languages_use_parakeet_without_onnx_asr() -> None:
         ("en", SttLibrary.SHERPA),
         ("de", SttLibrary.SHERPA),
         ("es", SttLibrary.SHERPA),
+        ("fr", SttLibrary.SHERPA),
         # No streaming model: sherpa would hand them the English one.
         ("pl", SttLibrary.FASTER_WHISPER),
         ("bg", SttLibrary.FASTER_WHISPER),
@@ -741,7 +742,8 @@ def test_auto_with_explicit_model_reports_the_whisper_list() -> None:
         ("zh-HK", SttLibrary.FUNASR),
         ("de-CH", SttLibrary.SHERPA),
         ("pt-BR", SttLibrary.SHERPA),
-        ("fr-FR", SttLibrary.FASTER_WHISPER),
+        ("fr-FR", SttLibrary.SHERPA),
+        ("cs-CZ", SttLibrary.FASTER_WHISPER),
     ],
 )
 def test_locale_codes_route_like_their_base_language(language, expected) -> None:

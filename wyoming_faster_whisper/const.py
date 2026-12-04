@@ -238,6 +238,7 @@ CANARY_LANGUAGES = set(PARAKEET_LANGUAGES)
 #   WER %     tiny-int8  base-int8  small-int8  Parakeet v3
 #   de           36.0       21.8       11.2         5.1
 #   es           19.7        8.4        5.2         4.3
+#   fr*          46.5       26.4       13.6         8.1
 #   hu           71.8       51.7       23.1         6.8
 #   it           36.0       17.4        9.0         2.8
 #   nl        8.4-34.9   8.4-14.6     2.2-7.9     1.7-3.8
@@ -245,9 +246,13 @@ CANARY_LANGUAGES = set(PARAKEET_LANGUAGES)
 #   pt       18.1-56.7   8.2-43.6    3.3-21.2    2.4-14.6
 #   ro           57.0       40.6       26.3        10.2
 #
+# * The voice-datasets have no French speaker, so French was measured on 217
+#   spoken voice-assistant commands from 55 speakers (Speech-MASSIVE fr-FR
+#   validation). Parakeet answered in English for 2 of them.
+#
 # On a Raspberry Pi 5 (4 threads) a 3-5 s command took 0.4-0.6 s, against
 # 3.5 s for the Whisper tiny-int8 it replaces there.
-PARAKEET_AUTO_LANGUAGES = {"de", "es", "hu", "it", "nl", "pl", "pt", "ro"}
+PARAKEET_AUTO_LANGUAGES = {"de", "es", "fr", "hu", "it", "nl", "pl", "pt", "ro"}
 
 # Languages where Parakeet v3 often transcribes the wrong language on short
 # utterances (bg: 30% of them, drifting to Polish and Russian; sk: 33-42%,

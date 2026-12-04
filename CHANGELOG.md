@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `--stt-library auto` now sends French to Parakeet TDT v3 (`sherpa`) instead of
+  Whisper `tiny-int8`/`base-int8`, and with `--sherpa-streaming` to its Kroko
+  streaming model. French had stayed with Whisper because the recordings used
+  for 3.10.0 have no French speaker
+  - On 217 spoken voice-assistant commands from 55 speakers
+    ([Speech-MASSIVE](https://huggingface.co/datasets/FBK-MT/Speech-MASSIVE)
+    fr-FR validation), WER was 8.1% for Parakeet v3 against 46.5% for
+    `tiny-int8`, 26.4% for `base-int8`, and 13.6% for `small-int8`; Kroko
+    (greedy) was 9.4%
+  - Parakeet answered in English for 2 of the 217 commands, in line with the
+    2 in 541 measured for the other languages routed to it
+
 ## 3.10.1
 
 - Fix the Docker image failing to start with `--stt-library sherpa`
