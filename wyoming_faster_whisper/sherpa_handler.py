@@ -160,28 +160,54 @@ def prompt_to_hotwords(prompt: str, bpe: _SentencePieceBpe) -> List[str]:
     hotwords: List[str] = []
     seen = set()
     for phrase in _PHRASE_SEPARATORS.split(prompt):
-        run: List[str] = []
-        # None flushes the last run.
-        for token in bpe.encode(phrase) + [None]:  # type: ignore[list-item]
-            if (token is not None) and (token in bpe):
-                run.append(token)
-                continue
-
-            # A word start left dangling where the next character was cut off
-            # ("7 +" -> "▁ 7 ▁") would only ever be completed by a number.
-            while run and (run[-1] == _WORD_START):
-                run.pop()
-
-            # A bare number ("14") is left out: boosting digits made the beam
-            # search loop on them ("14 14 14 ...") at a score of 3.
-            has_letters = any(c.isalpha() for c in "".join(run))
-            if has_letters and (len(run) > 1) and run[0].startswith(_WORD_START):
-                hotword = " ".join(run)
+        for spelling in _spellings(phrase):
+            for hotword in _phrase_hotwords(spelling, bpe):
                 if hotword not in seen:
                     seen.add(hotword)
                     hotwords.append(hotword)
 
-            run = []
+    return hotwords
+
+
+def _spellings(phrase: str) -> List[str]:
+    """The ways a model may write ``phrase``.
+
+    Tokens are case-sensitive, so "kitchen light" in the prompt does not help
+    when the model starts a sentence with "Kitchen light": the capitalized form
+    is added. Models that write German "ß" as "ss" (the German fine-tunes of
+    Parakeet: "Weisses Licht") get the "ss" form too.
+    """
+    phrase = phrase.strip()
+    spellings = [phrase]
+    if phrase:
+        spellings.append(phrase[0].upper() + phrase[1:])
+
+    spellings += [s.replace("ß", "ss") for s in spellings if "ß" in s]
+    return list(dict.fromkeys(spellings))
+
+
+def _phrase_hotwords(phrase: str, bpe: _SentencePieceBpe) -> List[str]:
+    """The hotwords (space-separated token lists) of one phrase."""
+    hotwords: List[str] = []
+    run: List[str] = []
+    # None flushes the last run.
+    for token in bpe.encode(phrase) + [None]:  # type: ignore[list-item]
+        if (token is not None) and (token in bpe):
+            run.append(token)
+            continue
+
+        # A word start left dangling where the next character was cut off
+        # ("7 +" -> "▁ 7 ▁") would only ever be completed by a number.
+        while run and (run[-1] == _WORD_START):
+            run.pop()
+
+        # A bare number ("14") is left out: boosting digits made the beam
+        # search loop on them ("14 14 14 ...") at a score of 3.
+        has_letters = any(c.isalpha() for c in "".join(run))
+        if has_letters and (len(run) > 1) and run[0].startswith(_WORD_START):
+            hotwords.append(" ".join(run))
+
+        run = []
 
     return hotwords
 

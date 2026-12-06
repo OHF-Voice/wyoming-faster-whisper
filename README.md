@@ -227,6 +227,11 @@ if the hotword is not finished. Phrases shorter than two tokens are left out:
 those are common words the model already knows, and boosting them bends
 unrelated speech toward them.
 
+Tokens are case-sensitive, so each phrase is also added with a capital first
+letter, the way the model writes it at the start of a sentence. A phrase with a
+German "ß" is also added with "ss", since the German fine-tunes of Parakeet
+write "Weisses Licht" and would never complete a hotword spelled "Weißes".
+
 Hotwords need beam search, so with a prompt the backend switches from greedy
 search to `--beam-size` (auto: 5, 1 on ARM). Without one nothing changes.
 

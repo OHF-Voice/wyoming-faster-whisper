@@ -16,6 +16,7 @@ from wyoming_faster_whisper.sherpa_handler import (  # noqa: E402
     _BEAM_LENGTH_REWARD,
     SherpaTranscriber,
     _SentencePieceBpe,
+    _spellings,
     _supports_hotwords,
     prompt_to_hotwords,
 )
@@ -98,6 +99,26 @@ def test_unknown_tokens_mid_word_do_not_start_a_hotword(
     # "cht" follows the unknown "x" but does not start a word, so it is no
     # hotword: sherpa-onnx only takes pre-split tokens that start with "▁".
     assert prompt_to_hotwords("Lixcht", bpe) == []
+
+
+def test_spellings() -> None:
+    # Sentence start: the model capitalizes, the token differs.
+    assert _spellings("kitchen light") == ["kitchen light", "Kitchen light"]
+    assert _spellings(" Kitchen ") == ["Kitchen"]
+    # German fine-tunes of Parakeet write "ß" as "ss".
+    assert _spellings("weißes Licht") == [
+        "weißes Licht",
+        "Weißes Licht",
+        "weisses Licht",
+        "Weisses Licht",
+    ]
+    assert _spellings("") == [""]
+
+
+def test_capitalized_spelling_is_a_hotword_too(bpe: _SentencePieceBpe) -> None:
+    tokens = _SentencePieceBpe.__new__(_SentencePieceBpe)
+    tokens.ranks = dict(bpe.ranks, **{"l": 100, "▁l": 101, "▁li": 102})
+    assert prompt_to_hotwords("licht", tokens) == ["▁li cht", "▁Li cht"]
 
 
 def test_empty_prompt(bpe: _SentencePieceBpe) -> None:

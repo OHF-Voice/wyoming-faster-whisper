@@ -13,6 +13,9 @@
     TDT model returned an empty transcript for 2 of 40 commands
   - Needs sherpa-onnx 2.0.2 or later; older versions log a warning and decode
     without hotwords
+  - Each phrase is also added with a capital first letter, and with "ss" for
+    "ß", the way models write it at the start of a sentence and the German
+    fine-tunes of Parakeet write "ß"
   - Name biasing now also applies to the languages `--stt-library auto` routes
     to Parakeet, unless `--sherpa-streaming` is set
 
