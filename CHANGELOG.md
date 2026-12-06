@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add `--whisper-avg-logprob-cutoff` and `--whisper-min-words` (faster-whisper
+  only) to drop segments Whisper is unsure of. On noise, Whisper can return
+  fluent text unrelated to the speech with `no_speech_prob` at 0, so the
+  existing check never drops it; its `avg_logprob` is low, though. Segments with
+  fewer than `--whisper-min-words` words are kept regardless (default 1, so none
+  are; 2 keeps a correct "OK.", which also scores low). Off by default
 - `--stt-library auto` now sends French to Parakeet TDT v3 (`sherpa`) instead of
   Whisper `tiny-int8`/`base-int8`, and with `--sherpa-streaming` to its Kroko
   streaming model. French had stayed with Whisper because the recordings used
