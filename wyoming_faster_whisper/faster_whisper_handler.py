@@ -2,7 +2,7 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Iterable, Optional, Union
 
 import faster_whisper
 
@@ -26,10 +26,14 @@ class FasterWhisperTranscriber(Transcriber):
         cpu_threads: int = 4,
         vad_parameters: Optional[Dict[str, Any]] = None,
         task: Optional[str] = None,
+        avg_logprob_cutoff: Optional[float] = None,
+        min_words: int = 1,
     ) -> None:
         self.vad_filter = vad_parameters is not None
         self.vad_parameters = vad_parameters
         self.task = task
+        self.avg_logprob_cutoff = avg_logprob_cutoff
+        self.min_words = min_words
 
         # CTranslate2 takes the GPU ordinal separately, so "cuda:1" has to be
         # split into device + device_index.
@@ -74,5 +78,28 @@ class FasterWhisperTranscriber(Transcriber):
             kwargs["task"] = self.task
 
         segments, _info = self.model.transcribe(str(wav_path), **kwargs)
-        text = " ".join(segment.text for segment in segments)
+        text = " ".join(segment.text for segment in self._keep_confident(segments))
         return text
+
+    def _keep_confident(self, segments: Iterable[Any]) -> Iterable[Any]:
+        """Drop segments below --whisper-avg-logprob-cutoff.
+
+        On noise, Whisper can invent fluent text that no_speech_prob does not
+        catch, but its avg_logprob is low. Short segments ("OK.") also score
+        low when correct, so those under --whisper-min-words are always kept.
+        Words are counted by spaces, so a Chinese or Japanese sentence is one.
+        """
+        for segment in segments:
+            if (
+                (self.avg_logprob_cutoff is not None)
+                and (segment.avg_logprob < self.avg_logprob_cutoff)
+                and (len(segment.text.split()) >= self.min_words)
+            ):
+                _LOGGER.debug(
+                    "Dropping segment (avg_logprob=%.2f): %s",
+                    segment.avg_logprob,
+                    segment.text,
+                )
+                continue
+
+            yield segment

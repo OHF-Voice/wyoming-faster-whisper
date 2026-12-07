@@ -53,6 +53,30 @@ the completed batch WAV before transcription. They can be used together with
 `--vad-endpointing`; the only intentional interaction is replacing Home
 Assistant's external endpointing while this option is enabled.
 
+## Dropping Low-Confidence Segments
+
+On background noise, Whisper sometimes returns fluent text that nobody said
+("Thanks for watching."), and Home Assistant sends it to the conversation
+agent. Its `no_speech_prob` is often 0, so faster-whisper keeps it, but its
+average log probability is low. With faster-whisper, segments below a cutoff
+can be dropped:
+
+``` sh
+script/run \
+    ... \
+    --whisper-avg-logprob-cutoff -0.7 \
+    --whisper-min-words 2
+```
+
+A correct one-word answer such as "OK." also tends to score low.
+`--whisper-min-words 2` always keeps segments of a single word; the default, 1,
+exempts none. Words are counted by spaces, so in languages written without them
+(Chinese, Japanese, Cantonese, Thai) a whole segment counts as one word: leave
+`--whisper-min-words` at 1 there, or the cutoff never applies. If every segment
+is dropped, the transcript is empty. The right cutoff depends on the
+model and language; run with `--debug` to see the `avg_logprob` of each
+dropped segment.
+
 ## Reported Languages
 
 The Wyoming service advertises the languages the **configured backend** can

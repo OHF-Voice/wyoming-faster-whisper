@@ -78,6 +78,8 @@ class ModelLoader:
         vad_clip_threshold: float = 0.5,
         vad_clip_pad_ms: int = 400,
         vad_clip_libraries: Optional[Set[SttLibrary]] = None,
+        avg_logprob_cutoff: Optional[float] = None,
+        min_words: int = 1,
     ) -> None:
         self.preferred_stt_library = preferred_stt_library
         self.preferred_language = preferred_language
@@ -105,6 +107,9 @@ class ModelLoader:
         self.vad_clip_pad_ms = vad_clip_pad_ms
         # None means every library when vad_clip is set; otherwise only these.
         self.vad_clip_libraries = vad_clip_libraries
+        # faster-whisper only
+        self.avg_logprob_cutoff = avg_logprob_cutoff
+        self.min_words = min_words
 
         self._transcriber: Dict[TRANSCRIBER_KEY, Transcriber] = {}
         self._transcriber_lock: Dict[TRANSCRIBER_KEY, asyncio.Lock] = defaultdict(
@@ -424,6 +429,8 @@ class ModelLoader:
             cpu_threads=self.cpu_threads,
             vad_parameters=self.vad_parameters,
             task=self.whisper_task,
+            avg_logprob_cutoff=self.avg_logprob_cutoff,
+            min_words=self.min_words,
         )
 
     async def transcribe(
