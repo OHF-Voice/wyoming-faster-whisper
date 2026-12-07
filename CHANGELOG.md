@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.11.1
+
+- Fix Fluid Speech Pro, the default for `--stt-library auto` in English and the
+  Parakeet v3 languages since 3.11.0, failing to load with huggingface_hub 2.x
+  (as in the Docker image): "External data path escapes model directory".
+  huggingface_hub 2.x stores the downloaded files in separate directories, and
+  onnxruntime only loads a model whose external data (`*.onnx.data`) sits next
+  to it. `sherpa` now hardlinks a Hugging Face model's files into
+  `sherpa-onnx-hf/` in the download directory (or copies them if hardlinks
+  cannot be made), which takes no extra space
+
 ## 3.11.0
 
 - `--stt-library auto` now uses [Fluid Speech Pro](https://huggingface.co/rhasspy/fluid-speech-pro-onnx-int8)

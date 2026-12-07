@@ -1,6 +1,7 @@
 """Code for transcription using the sherpa-onnx library."""
 
 import logging
+import os
 import shutil
 import tarfile
 import tempfile
@@ -100,7 +101,7 @@ def _ensure_model(
 
         # A cache miss with local_files_only raises LocalEntryNotFoundError, a
         # FileNotFoundError, which ModelLoader treats like any other.
-        return Path(
+        snapshot_dir = Path(
             snapshot_download(
                 repo_id=model_id,
                 revision=revision,
@@ -110,6 +111,7 @@ def _ensure_model(
                 ignore_patterns=_HF_IGNORE_PATTERNS,
             )
         )
+        return _link_snapshot(snapshot_dir, Path(cache_dir), model_id)
 
     cache_dir = Path(cache_dir)
     model_dir = cache_dir / model_id
@@ -151,6 +153,53 @@ def _ensure_model(
                     raise
         finally:
             shutil.rmtree(staging_dir, ignore_errors=True)
+
+    return model_dir
+
+
+# Where _link_snapshot puts a Hugging Face model's files. The "sherpa-onnx"
+# prefix keeps it inside the Home Assistant app's backup exclusions.
+_HF_LINK_DIR = "sherpa-onnx-hf"
+
+
+def _link_snapshot(snapshot_dir: Path, cache_dir: Path, model_id: str) -> Path:
+    """Give a hub snapshot's files a directory of their own, and return it.
+
+    A snapshot holds symlinks into the hub's blob store, and onnxruntime follows
+    the symlink of a graph before looking for its external data
+    (encoder.int8.onnx.data). With huggingface_hub 2.x the blobs are sharded by
+    hash prefix, so a graph and its data resolve into different directories
+    and onnxruntime refuses to load it: "External data path escapes model
+    directory". Hardlinks to the blobs put every file in one real directory
+    without using more space; across file systems the files are copied.
+    """
+    link_root = cache_dir / _HF_LINK_DIR / model_id.replace("/", "--")
+    model_dir = link_root / snapshot_dir.name  # the commit hash
+    model_dir.mkdir(parents=True, exist_ok=True)
+
+    for src in snapshot_dir.rglob("*"):
+        if src.is_dir():
+            continue
+
+        blob = src.resolve()
+        dest = model_dir / src.relative_to(snapshot_dir)
+        if dest.exists() and dest.samefile(blob):
+            continue
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(f".{dest.name}.partial")
+        tmp.unlink(missing_ok=True)
+        try:
+            os.link(blob, tmp)
+        except OSError:
+            shutil.copy2(blob, tmp)
+        os.replace(tmp, dest)
+
+    # Earlier revisions' links would keep their blobs on disk after the hub
+    # cache drops them.
+    for old_dir in link_root.iterdir():
+        if old_dir != model_dir:
+            shutil.rmtree(old_dir, ignore_errors=True)
 
     return model_dir
 
