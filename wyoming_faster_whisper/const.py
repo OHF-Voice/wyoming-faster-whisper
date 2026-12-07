@@ -172,8 +172,8 @@ QWEN3_ASR_LANGUAGES = {
     canonical_language_code(code) for code in _QWEN3_ASR_LANGUAGE_NAMES
 }
 
-# sherpa's offline default, NeMo Parakeet TDT 0.6b v3. (The v2 model picked for
-# English is a subset of this: English only.)
+# sherpa's offline default: Fluid Speech Pro (FLUID_MODEL below), a fine-tune of
+# NeMo Parakeet TDT 0.6b v3 with the same 25 languages, for English as well.
 PARAKEET_LANGUAGES = {
     "bg",
     "hr",
@@ -202,6 +202,32 @@ PARAKEET_LANGUAGES = {
     "uk",
 }
 
+# Fluid Speech Pro (FluidVoice, CC BY 4.0; built on Parakeet TDT 0.6b v3 and
+# Moondream's Parakeet Ultra), sherpa's offline default for every language. Our
+# copy of FluidVoice-Labs/fluid-speech-pro-onnx's int8 files, with
+# accuracy_level=4 set on every MatMulNBits node and the weights unchanged:
+# upstream leaves it unset, so onnxruntime dequantizes to fp32 on every call,
+# and a 3 s command took 1.65 s on a Raspberry Pi 5 instead of 0.38 s.
+#
+# Measured against the models it replaces, sherpa int8, 4 threads:
+#
+#                        Parakeet v2 (en)        Parakeet v3 (13 langs)
+#   WER %                 before    Fluid         before    Fluid
+#   commands, clean        2.0       2.0           9.4*      4.7*
+#   commands, 5 dB noise   2.4       1.9          18.0*      6.7*
+#   commands, 0 dB noise   5.0       3.8          27.0*     12.2*
+#   Pi 5, 3 s command     0.30 s    0.33 s        0.34 s    0.35 s
+#
+# Commands are OHF voice-datasets recordings of 0.8-3.5 s (300 English; 964 in
+# 13 languages: bg de en es hu it nl pl pt-BR pt-PT ro ru sk), mixed with DEMAND
+# kitchen/living-room/laundry/cafe noise.
+# * measured with onnx-asr (both models, the same files).
+#
+# Pinned, so a later push to the repository cannot change what users download
+# without a review here.
+FLUID_MODEL = "rhasspy/fluid-speech-pro-onnx-int8"
+FLUID_REVISION = "b44d4b4a84034f9e65b2a34a8333ea1b518c201e"
+
 # sherpa with --sherpa-streaming. The Kroko streaming zipformers are
 # per-language and only these four are published; guess_model falls back to the
 # English one (with a warning) for anything else.
@@ -228,9 +254,10 @@ LT_AUSYS_LANGUAGES = {"lt"}
 CANARY_MODEL = "nemo-canary-1b-v2"
 CANARY_LANGUAGES = set(PARAKEET_LANGUAGES)
 
-# Languages `--stt-library auto` sends to Parakeet TDT v3 (sherpa). Parakeet
-# picks the language from the audio itself, which was why it was limited to
-# English in January 2026; these are the ones where that was measured to be reliable on
+# Languages `--stt-library auto` sends to sherpa's offline model: Parakeet TDT
+# v3 when these were chosen, Fluid Speech Pro (FLUID_MODEL) since. Both pick the
+# language from the audio itself, which is why Parakeet was limited to English
+# in January 2026; these are the ones where that was measured to be reliable on
 # short utterances. On 541 recordings of 0.6-3.5 s (OHF voice-datasets, 11
 # speakers) it chose another language twice, and it was more accurate than
 # every Whisper size up to small:
@@ -261,11 +288,13 @@ PARAKEET_AUTO_LANGUAGES = {"de", "es", "fr", "hu", "it", "nl", "pl", "pt", "ro"}
 # helped. `auto` sends them to Canary, where the language is forced, when
 # there is memory for it (WER bg 9.6 %, sk 17.9 %, wrong language 1.7 % / 3.3 %).
 # Otherwise Parakeet still beats Whisper base there (bg 33.0 vs 60.8 %, sk 56.4
-# vs 65.7 %).
+# vs 65.7 %). Fluid Speech Pro, which replaced Parakeet v3 in that fallback,
+# drifts less (on a different 60-recording sample per language: bg 37.5 -> 20.8 %,
+# sk 51.3 -> 13.0 %), but still answers in Latin script for 28 % of Bulgarian.
 CANARY_AUTO_LANGUAGES = {"bg", "sk"}
 
 # Canary int8 peaked at 1.8 GB on a Raspberry Pi 5, against 1.0 GB for
-# Parakeet. Machines with less total memory than this (4 GB boards such as
+# Parakeet (and Fluid Speech Pro). Machines with less total memory than this (4 GB boards such as
 # the Home Assistant Green, whose MemTotal is ~3.8 GiB) keep Parakeet; 6 GB
 # and up get Canary.
 CANARY_MIN_MEMORY_BYTES = 5 * 1024**3

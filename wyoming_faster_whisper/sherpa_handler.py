@@ -7,7 +7,7 @@ import tempfile
 import urllib.request
 import wave
 from pathlib import Path
-from typing import Optional, Union
+from typing import List, Optional, Union
 
 import numpy as np
 import sherpa_onnx as so
@@ -73,10 +73,44 @@ def _measure_tail_padding(recognizer: "so.OnlineRecognizer") -> int:
     return int(_FALLBACK_TAIL_PADDING_SECONDS * _RATE)
 
 
+# Files fetched from a Hugging Face repository: the transducer's int8 graphs with
+# their external weights, and tokens.txt. A repository laid out for onnx-asr as
+# well (FLUID_MODEL) also holds decoder_joint-model, onnx-asr's combined
+# decoder/joiner, and some hold "clean mode" graphs; sherpa needs neither.
+_HF_ALLOW_PATTERNS = ["*.int8.onnx", "*.int8.onnx.data", "tokens.txt"]
+_HF_IGNORE_PATTERNS = ["*_joint*", "*.clean.*"]
+
+
 def _ensure_model(
-    model_id: str, cache_dir: Union[str, Path], local_files_only: bool = False
+    model_id: str,
+    cache_dir: Union[str, Path],
+    local_files_only: bool = False,
+    revision: Optional[str] = None,
 ) -> Path:
-    """Download/extract a sherpa-onnx model if needed and return its directory."""
+    """Download/extract a sherpa-onnx model if needed and return its directory.
+
+    A model id with a slash is a Hugging Face repository, fetched into the hub
+    cache like the other backends' models. Anything else names one of the
+    k2-fsa/sherpa-onnx release archives.
+    """
+    if "/" in model_id:
+        # Imported here: huggingface_hub comes with faster-whisper, but only
+        # repositories need it.
+        from huggingface_hub import snapshot_download
+
+        # A cache miss with local_files_only raises LocalEntryNotFoundError, a
+        # FileNotFoundError, which ModelLoader treats like any other.
+        return Path(
+            snapshot_download(
+                repo_id=model_id,
+                revision=revision,
+                cache_dir=str(Path(cache_dir).resolve()),
+                local_files_only=local_files_only,
+                allow_patterns=_HF_ALLOW_PATTERNS,
+                ignore_patterns=_HF_IGNORE_PATTERNS,
+            )
+        )
+
     cache_dir = Path(cache_dir)
     model_dir = cache_dir / model_id
     _LOGGER.debug("Looking for sherpa model: %s", model_dir)
@@ -133,12 +167,20 @@ def _find_model_file(model_dir: Path, prefix: str, prefer_int8: bool = True) -> 
     Several models (e.g. the Parakeet TDT releases) are int8-only, so this is a
     preference and not a requirement.
     """
-    int8_matches = sorted(model_dir.glob(f"{prefix}*.int8.onnx"))
-    other_matches = sorted(
-        p
-        for p in model_dir.glob(f"{prefix}*.onnx")
-        if not p.name.endswith(".int8.onnx")
-    )
+
+    def candidates(pattern: str) -> List[Path]:
+        # "decoder*" would also match onnx-asr's combined decoder_joint-model,
+        # and ".clean." graphs are an optional variant; skip both.
+        return sorted(
+            p
+            for p in model_dir.glob(pattern)
+            if ("_joint" not in p.name) and (".clean." not in p.name)
+        )
+
+    int8_matches = candidates(f"{prefix}*.int8.onnx")
+    other_matches = [
+        p for p in candidates(f"{prefix}*.onnx") if not p.name.endswith(".int8.onnx")
+    ]
 
     ordered = (
         (int8_matches, other_matches) if prefer_int8 else (other_matches, int8_matches)
@@ -197,9 +239,10 @@ class SherpaTranscriber(Transcriber):
         local_files_only: bool = False,
         cpu_threads: int = 4,
         device: str = "cpu",
+        revision: Optional[str] = None,
     ) -> None:
         """Initialize model."""
-        model_dir = _ensure_model(model_id, cache_dir, local_files_only)
+        model_dir = _ensure_model(model_id, cache_dir, local_files_only, revision)
         provider = _resolve_provider(device)
         prefer_int8 = provider == "cpu"
 

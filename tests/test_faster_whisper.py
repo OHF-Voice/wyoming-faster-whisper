@@ -17,11 +17,13 @@ from . import _DIR, _LOCAL_DIR, _SAMPLES_PER_CHUNK, _START_TIMEOUT, _TRANSCRIBE_
 
 
 def _download_sherpa_model(streaming: bool) -> None:
+    from wyoming_faster_whisper.const import FLUID_MODEL, FLUID_REVISION
     from wyoming_faster_whisper.models import SttLibrary, guess_model
     from wyoming_faster_whisper.sherpa_handler import _ensure_model
 
     model_id = guess_model(SttLibrary.SHERPA, "en", is_arm=False, streaming=streaming)
-    _ensure_model(model_id, _LOCAL_DIR)
+    revision = FLUID_REVISION if model_id == FLUID_MODEL else None
+    _ensure_model(model_id, _LOCAL_DIR, revision=revision)
 
 
 def _needs(module: str):

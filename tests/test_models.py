@@ -16,6 +16,8 @@ from wyoming_faster_whisper.const import (
     CANARY_LANGUAGES,
     CANARY_MIN_MEMORY_BYTES,
     CANARY_MODEL,
+    FLUID_MODEL,
+    FLUID_REVISION,
     GIGAAM_LANGUAGES,
     KROKO_STREAMING_LANGUAGES,
     LT_AUSYS_LANGUAGES,
@@ -467,6 +469,31 @@ def test_onnx_quantization_overrides_the_canary_default(monkeypatch) -> None:
     assert kwargs["quantization"] == "fp16"
 
 
+def _sherpa_kwargs(monkeypatch, model: str) -> dict:
+    """Return the keyword arguments the loader gives SherpaTranscriber."""
+    calls = []
+
+    def transcriber(*args, **kwargs):
+        calls.append(kwargs)
+        return "transcriber"
+
+    module = SimpleNamespace(SherpaTranscriber=transcriber)
+    monkeypatch.setitem(sys.modules, "wyoming_faster_whisper.sherpa_handler", module)
+    _loader()._build_transcriber(
+        SttLibrary.SHERPA, model, streaming=False, local_files_only=True
+    )
+    return calls[0]
+
+
+def test_fluid_is_pinned(monkeypatch) -> None:
+    assert _sherpa_kwargs(monkeypatch, FLUID_MODEL)["revision"] == FLUID_REVISION
+
+
+def test_other_sherpa_models_are_not_pinned(monkeypatch) -> None:
+    kwargs = _sherpa_kwargs(monkeypatch, "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8")
+    assert kwargs["revision"] is None
+
+
 def test_other_onnx_asr_models_are_not_pinned(monkeypatch) -> None:
     kwargs = _onnx_asr_kwargs(monkeypatch, "gigaam-v2-rnnt")
     assert kwargs["revision"] is None
@@ -753,8 +780,8 @@ def test_locale_codes_route_like_their_base_language(language, expected) -> None
 @pytest.mark.parametrize(
     ("library", "language", "expected"),
     [
-        (SttLibrary.SHERPA, "en-US", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"),
-        (SttLibrary.SHERPA, "de-CH", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"),
+        (SttLibrary.SHERPA, "en-US", FLUID_MODEL),
+        (SttLibrary.SHERPA, "de-CH", FLUID_MODEL),
         (SttLibrary.TRANSFORMERS, "en-US", "openai/whisper-base.en"),
         (SttLibrary.TRANSFORMERS, "de-CH", "openai/whisper-base"),
     ],

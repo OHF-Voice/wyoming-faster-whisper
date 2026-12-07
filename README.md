@@ -65,7 +65,7 @@ Pinning a backend narrows it:
 | --- | --- |
 | `faster-whisper`, `transformers` | Whisper's 100 (just `en` for a `.en` checkpoint) |
 | `qwen3-asr` | 31 |
-| `sherpa` | 25 (Parakeet TDT v3) |
+| `sherpa` | 25 (Fluid Speech Pro) |
 | `sherpa --sherpa-streaming` | `de`, `en`, `es`, `fr` (the published Kroko models) |
 | `funasr` | `en`, `ja`, `ko`, `yue`, `zh`, `zh-CN`, `zh-HK`, `zh-TW` (SenseVoice) |
 | `onnx-asr` | `ru` (GigaAM), `lt` (LT_ausys), and Canary-1b-v2's other 23 |
@@ -93,18 +93,37 @@ language, from whichever extras are installed:
 
 | Language | Backend and model |
 | --- | --- |
-| `en` | `sherpa`: Parakeet TDT v2 |
-| `de`, `es`, `fr`, `hu`, `it`, `nl`, `pl`, `pt`, `ro` | `sherpa`: Parakeet TDT v3 |
-| `bg`, `sk` | `onnx-asr`: Canary-1b-v2 (int8) with at least 5 GiB of memory, otherwise Parakeet TDT v3 |
+| `en`, `de`, `es`, `fr`, `hu`, `it`, `nl`, `pl`, `pt`, `ro` | `sherpa`: Fluid Speech Pro |
+| `bg`, `sk` | `onnx-asr`: Canary-1b-v2 (int8) with at least 5 GiB of memory, otherwise Fluid Speech Pro |
 | `ru` | `onnx-asr`: GigaAM |
 | `lt` | `onnx-asr`: LT_ausys |
 | `zh`, `yue`, `ja`, `ko` | `funasr`: SenseVoice |
 | everything else | `faster-whisper`: `tiny-int8` on ARM, `base-int8` otherwise |
 
-Parakeet TDT v3 decides the language from the audio itself; it cannot be told
-which one to expect. On short commands that was measured to be reliable for the
-languages above: on 541 recordings of 0.6–3.5 s from 11 speakers it picked
-another language twice, and it was more accurate than every Whisper size up to
+[Fluid Speech Pro](https://huggingface.co/rhasspy/fluid-speech-pro-onnx-int8) is
+FluidVoice's fine-tune of NVIDIA's Parakeet TDT 0.6B v3 (CC BY 4.0), aimed at noisy
+speech and dictation. The copy downloaded here is FluidVoice's int8 build with one
+graph attribute set (`accuracy_level=4`), which keeps onnxruntime on its int8
+kernels; as published upstream it took 1.65 s for a 3 s command on a Raspberry
+Pi 5 instead of 0.38 s. It replaced Parakeet TDT v2 (English) and v3 (the other
+languages):
+
+| WER % | Parakeet v2 → Fluid (English) | Parakeet v3 → Fluid (13 languages) |
+| --- | --- | --- |
+| short commands, clean | 2.0 → 2.0 | 9.4 → 4.7 |
+| with kitchen/café noise at 5 dB SNR | 2.4 → 1.9 | 18.0 → 6.7 |
+| with kitchen/café noise at 0 dB SNR | 5.0 → 3.8 | 27.0 → 12.2 |
+| Raspberry Pi 5, 3 s command | 0.30 s → 0.33 s | 0.34 s → 0.35 s |
+
+The commands are 0.8–3.5 s recordings from the OHF voice-datasets (300 English,
+964 in 13 languages), mixed with DEMAND noise recordings. Memory use is about the
+same, roughly 1 GB, and since one model now covers every language above, a
+server with English and German pipelines loads it once instead of two models.
+
+Like Parakeet TDT v3, it decides the language from the audio itself; it cannot be
+told which one to expect. Parakeet v3 was measured to be reliable at that on
+short commands for the languages above: on 541 recordings of 0.6–3.5 s from 11
+speakers it picked another language twice, and it was more accurate than every Whisper size up to
 `small` (for example German 5.1% WER against 21.8% for `base-int8`, Hungarian 6.8%
 against 51.7%). On a Raspberry Pi 5 it answered a 3–5 s command in 0.4–0.6 s,
 against 3.5 s for `tiny-int8`.
@@ -122,13 +141,15 @@ brings that to under 4% (Bulgarian 9.6% WER, Slovak 17.9%). It needs more: a
 1 GB download and 1.8 GB of memory, against 1.0 GB for Parakeet, and 0.65 s
 rather than 0.36 s for a 3 s command on a Raspberry Pi 5. So it is only chosen
 when the machine (or the container's memory limit) has at least 5 GiB, which
-leaves out 4 GB boards like the Home Assistant Green. Without it Parakeet is
+leaves out 4 GB boards like the Home Assistant Green. Without it Parakeet was
 still well ahead of Whisper there (Bulgarian 33.0% against 60.8% for
-`base-int8`).
+`base-int8`), and Fluid Speech Pro, which now takes that place, drifts less
+than Parakeet did (Bulgarian 20.8% WER against 37.5% on 60 recordings), but
+still answers in Latin script for about a quarter of the Bulgarian.
 
-The other languages Parakeet TDT v3 covers stay with Whisper until they are
+The other languages Fluid Speech Pro covers stay with Whisper until they are
 measured the same way. With `--sherpa-streaming`, German, Spanish, and French
-go to their streaming Kroko models instead of Parakeet; on the same recordings
+go to their streaming Kroko models instead; on the same recordings
 they were about as accurate (German 5.6% WER and Spanish 2.9% on the
 voice-datasets, French 9.4% on Speech-MASSIVE with greedy decoding), and German
 and Spanish finished about 30 ms after the audio ended. The other languages
@@ -487,8 +508,8 @@ Notes and limits:
   on a Pi by accident.
 - **`--stt-library sherpa` runs on the CPU even in this image.** A CUDA
   sherpa-onnx build exists, but sherpa-onnx bundles its own onnxruntime, and two
-  CUDA-enabled onnxruntime builds in one process segfault. Its default Parakeet
-  models are int8, which the CUDA provider gains little on, so the CPU wheel is
+  CUDA-enabled onnxruntime builds in one process segfault. Its default model
+  (Fluid Speech Pro) is int8, which the CUDA provider gains little on, so the CPU wheel is
   the better half of that trade.
 
 If `--device cuda` produces no speedup, check the log: the server warns when the

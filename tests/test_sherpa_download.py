@@ -91,3 +91,43 @@ def test_a_download_finished_elsewhere_is_kept(tmp_path, monkeypatch) -> None:
     model_dir = sherpa_handler._ensure_model(_MODEL_ID, tmp_path)
     assert (model_dir / "tokens.txt").read_text() == "theirs"
     assert [path.name for path in tmp_path.iterdir()] == [_MODEL_ID]
+
+
+def test_a_repository_comes_from_the_hub(tmp_path, monkeypatch) -> None:
+    calls = []
+
+    def snapshot_download(**kwargs):
+        calls.append(kwargs)
+        return str(tmp_path / "snapshot")
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", snapshot_download)
+    model_dir = sherpa_handler._ensure_model(
+        "org/model", tmp_path, local_files_only=True, revision="abc123"
+    )
+
+    assert model_dir == tmp_path / "snapshot"
+    assert calls[0]["repo_id"] == "org/model"
+    assert calls[0]["revision"] == "abc123"
+    assert calls[0]["local_files_only"] is True
+    assert calls[0]["cache_dir"] == str(tmp_path.resolve())
+    # Only what sherpa loads: no onnx-asr decoder_joint, no clean-mode graphs.
+    assert "tokens.txt" in calls[0]["allow_patterns"]
+    assert "*_joint*" in calls[0]["ignore_patterns"]
+
+
+def test_find_model_file_skips_the_onnx_asr_decoder(tmp_path) -> None:
+    # A repository laid out for both runtimes, as FLUID_MODEL is.
+    for name in (
+        "decoder.int8.onnx",
+        "decoder.clean.int8.onnx",
+        "decoder_joint-model.int8.onnx",
+        "encoder-model.int8.onnx",
+    ):
+        (tmp_path / name).touch()
+
+    assert sherpa_handler._find_model_file(tmp_path, "decoder").endswith(
+        "/decoder.int8.onnx"
+    )
+    assert sherpa_handler._find_model_file(tmp_path, "encoder").endswith(
+        "/encoder-model.int8.onnx"
+    )
