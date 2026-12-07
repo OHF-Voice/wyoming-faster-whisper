@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.11.0
 
 - `--stt-library auto` now uses [Fluid Speech Pro](https://huggingface.co/rhasspy/fluid-speech-pro-onnx-int8)
   (`sherpa`) instead of Parakeet TDT v2 for English and Parakeet TDT v3 for
@@ -35,6 +35,13 @@
     (greedy) was 9.4%
   - Parakeet answered in English for 2 of the 217 commands, in line with the
     2 in 541 measured for the other languages routed to it
+
+- Add `--whisper-avg-logprob-cutoff` and `--whisper-min-words` (faster-whisper
+  only) to drop segments Whisper is unsure of. On noise, Whisper can return
+  fluent text unrelated to the speech with `no_speech_prob` at 0, so the
+  existing check never drops it; its `avg_logprob` is low, though. Segments with
+  fewer than `--whisper-min-words` words are kept regardless (default 1, so none
+  are; 2 keeps a correct "OK.", which also scores low). Off by default
 
 ## 3.10.1
 

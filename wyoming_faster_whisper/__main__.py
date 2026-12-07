@@ -119,6 +119,19 @@ def get_parser() -> argparse.ArgumentParser:
         choices=["transcribe", "translate"],
     )
     parser.add_argument(
+        "--whisper-avg-logprob-cutoff",
+        type=float,
+        help="Drop segments whose average log probability is below this value, "
+        "e.g. -0.7 (default: keep all, faster-whisper only)",
+    )
+    parser.add_argument(
+        "--whisper-min-words",
+        type=int,
+        default=1,
+        help="Segments with fewer words are kept regardless of "
+        "--whisper-avg-logprob-cutoff (default: 1, faster-whisper only)",
+    )
+    parser.add_argument(
         "--vad-filter",
         action="store_true",
         help="Enable Silero VAD to filter out non-speech which can reduce hallucinations (default: false, faster-whisper only)",
@@ -339,9 +352,12 @@ async def main() -> None:
         vad_clip_threshold=args.vad_clip_threshold,
         vad_clip_pad_ms=args.vad_clip_pad_ms,
         vad_clip_libraries=vad_clip_libraries,
+        avg_logprob_cutoff=args.whisper_avg_logprob_cutoff,
+        min_words=args.whisper_min_words,
     )
 
     _warn_if_prompt_unsupported(args, loader)
+    _warn_if_logprob_cutoff_positive(args.whisper_avg_logprob_cutoff)
 
     # Built from the loader so the advertised languages follow the backend that
     # will actually run, not the Whisper list.
@@ -458,6 +474,23 @@ def _warn_if_language_unsupported(
         "Transcription will fall back to auto-detection.",
         language,
         ", ".join(languages),
+    )
+
+
+def _warn_if_logprob_cutoff_positive(cutoff: Optional[float]) -> None:
+    """Warn when --whisper-avg-logprob-cutoff is above 0.
+
+    A log probability is never positive, so such a cutoff drops every segment,
+    most likely because the minus sign was left out.
+    """
+    if (cutoff is None) or (cutoff <= 0):
+        return
+
+    _LOGGER.warning(
+        "--whisper-avg-logprob-cutoff is %s, but log probabilities are never "
+        "above 0, so every segment will be dropped. Did you mean %s?",
+        cutoff,
+        -cutoff,
     )
 
 
