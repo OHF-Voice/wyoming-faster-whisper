@@ -98,14 +98,18 @@ def test_a_repository_comes_from_the_hub(tmp_path, monkeypatch) -> None:
 
     def snapshot_download(**kwargs):
         calls.append(kwargs)
-        return str(tmp_path / "snapshot")
+        snapshot = tmp_path / "snapshot"
+        snapshot.mkdir(exist_ok=True)
+        (snapshot / "tokens.txt").write_text("tokens")
+        return str(snapshot)
 
     monkeypatch.setattr("huggingface_hub.snapshot_download", snapshot_download)
     model_dir = sherpa_handler._ensure_model(
         "org/model", tmp_path, local_files_only=True, revision="abc123"
     )
 
-    assert model_dir == tmp_path / "snapshot"
+    assert model_dir == tmp_path / "sherpa-onnx-hf" / "org--model" / "snapshot"
+    assert (model_dir / "tokens.txt").read_text() == "tokens"
     assert calls[0]["repo_id"] == "org/model"
     assert calls[0]["revision"] == "abc123"
     assert calls[0]["local_files_only"] is True
@@ -131,3 +135,82 @@ def test_find_model_file_skips_the_onnx_asr_decoder(tmp_path) -> None:
     assert sherpa_handler._find_model_file(tmp_path, "encoder").endswith(
         "/encoder-model.int8.onnx"
     )
+
+
+def _hub2_snapshot(cache_dir, commit: str):
+    """Lay out a snapshot the way huggingface_hub 2.x does.
+
+    The snapshot links to the repository's blobs, which link on into a store
+    shared by every repository and sharded by hash prefix, so a graph and its
+    external data end up in different directories.
+    """
+    repo = cache_dir / "models--org--model"
+    snapshot = repo / "snapshots" / commit
+    snapshot.mkdir(parents=True)
+    (repo / "blobs").mkdir(exist_ok=True)
+    for name, digest in (
+        ("encoder.int8.onnx", "aa11"),
+        ("encoder.int8.onnx.data", "bb22"),
+        ("tokens.txt", "cc33"),
+    ):
+        shard = cache_dir / "blobs" / digest[:2]
+        shard.mkdir(parents=True, exist_ok=True)
+        (shard / digest).write_text(f"{commit} {name}")
+        (repo / "blobs" / digest).symlink_to(f"../../blobs/{digest[:2]}/{digest}")
+        (snapshot / name).symlink_to(f"../../blobs/{digest}")
+
+    return snapshot
+
+
+def test_a_snapshot_gets_a_directory_of_its_own(tmp_path) -> None:
+    snapshot = _hub2_snapshot(tmp_path, "rev1")
+    # What onnxruntime rejects: the graph and its data resolve apart.
+    graph = (snapshot / "encoder.int8.onnx").resolve()
+    data = (snapshot / "encoder.int8.onnx.data").resolve()
+    assert graph.parent != data.parent
+
+    model_dir = sherpa_handler._link_snapshot(snapshot, tmp_path, "org/model")
+
+    assert model_dir == tmp_path / "sherpa-onnx-hf" / "org--model" / "rev1"
+    for name in ("encoder.int8.onnx", "encoder.int8.onnx.data", "tokens.txt"):
+        path = model_dir / name
+        assert not path.is_symlink()
+        assert path.resolve().parent == model_dir.resolve()
+        assert path.read_text() == f"rev1 {name}"
+        # A hardlink, not a copy.
+        assert path.samefile((snapshot / name).resolve())
+
+    # Linking again (every start) changes nothing.
+    assert sherpa_handler._link_snapshot(snapshot, tmp_path, "org/model") == model_dir
+    assert sorted(p.name for p in model_dir.iterdir()) == [
+        "encoder.int8.onnx",
+        "encoder.int8.onnx.data",
+        "tokens.txt",
+    ]
+
+
+def test_a_new_revision_replaces_the_old_links(tmp_path) -> None:
+    old = sherpa_handler._link_snapshot(
+        _hub2_snapshot(tmp_path / "a", "rev1"), tmp_path, "org/model"
+    )
+    new = sherpa_handler._link_snapshot(
+        _hub2_snapshot(tmp_path / "b", "rev2"), tmp_path, "org/model"
+    )
+
+    assert not old.exists()
+    assert (new / "tokens.txt").read_text() == "rev2 tokens.txt"
+
+
+def test_a_snapshot_on_another_file_system_is_copied(tmp_path, monkeypatch) -> None:
+    def no_link(src, dst):
+        raise OSError(18, "Invalid cross-device link")
+
+    monkeypatch.setattr(sherpa_handler.os, "link", no_link)
+    model_dir = sherpa_handler._link_snapshot(
+        _hub2_snapshot(tmp_path, "rev1"), tmp_path, "org/model"
+    )
+
+    assert (model_dir / "encoder.int8.onnx.data").read_text() == (
+        "rev1 encoder.int8.onnx.data"
+    )
+    assert not list(model_dir.glob(".*.partial"))
