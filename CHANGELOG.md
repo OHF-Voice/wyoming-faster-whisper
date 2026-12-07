@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.11.0
 
 - `--stt-library auto` now uses [Fluid Speech Pro](https://huggingface.co/rhasspy/fluid-speech-pro-onnx-int8)
   (`sherpa`) instead of Parakeet TDT v2 for English and Parakeet TDT v3 for
