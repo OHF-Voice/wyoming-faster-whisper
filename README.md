@@ -305,6 +305,17 @@ Accuracy is unchanged: on LibriSpeech test-other (n=200) the two produce
 byte-identical transcripts with no prompt (5.35% WER for both), and 5.33% vs
 5.43% with a 50-name prompt.
 
+Since 3.12.0 the default model's decoder also computes logits only for the
+positions that are read, and on the CPU a second graph,
+`decoder_gqa.int4.onnx`, updates the KV cache in place instead of copying all of
+it on every step (#156). Transcripts are identical. On a Pi 5 (4 threads), a
+3.1s command with a cached 50-name prompt went from 1.82s to 1.10s, the same as
+with no prompt (1.09s), and the first command after switching to that prompt
+from 3.05s to 2.05s. The end of a streamed 19.5s clip went from 6.52s to 4.33s,
+and peak memory from 1.90 to 1.58 GB. On 4 cores of a desktop CPU the gain is
+smaller: 11-18% off batch transcription and 28% off the end of the streamed
+clip. The table above was measured before that change.
+
 ### Streaming on qwen3-asr
 
 `--qwen3-asr-streaming` makes `qwen3-asr` transcribe while the speaker is still
@@ -380,6 +391,16 @@ it unchanged:
 ```sh
 --stt-library qwen3-asr --model craigandrews/qwen3-asr-1.7b-onnx-int4-merged
 ```
+
+Since revision `d6608a0` its decoder takes `num_logits_to_keep`, so a prefill
+runs `lm_head` only on the positions that are read (#155). On a desktop CPU
+that takes 16% off a 100-token prefill (about 5% of a whole command) compared
+with `d809a7c`, the revision measured below.
+
+Since revision `53a0e32` it also has `decoder_gqa.int4.onnx`, which the CPU uses
+to update the KV cache in place instead of copying all of it on every step. That
+takes a 3.2s command with a 50-name prompt from 1.18s to 0.96s on 4 threads of a
+Ryzen 7 5700X, and 19.5s of audio from 5.17s to 4.02s.
 
 It is for a desktop CPU or a GPU, not a Raspberry Pi: on a Pi 5 the 0.6B model
 already needs 1.55 GB and 2.2s for a 3.2s command with 50 names (see the table

@@ -247,6 +247,14 @@ LT_AUSYS_MODEL = "RobertasTa/lt-ausys"
 LT_AUSYS_REVISION = "caad00f466c904d9dbfd20d3b7ffc6f0b2fed289"
 LT_AUSYS_LANGUAGES = {"lt"}
 
+# qwen3-asr's default: Qwen3-ASR-0.6B exported to ONNX with int4 weights and a
+# merged decoder, so the biasing prompt's KV cache is reusable.
+QWEN3_ASR_MODEL = "rhasspy/qwen3-asr-0.6b-onnx-int4-merged"
+# Pinned, so a later push to the repository cannot change what users download
+# without a review here. This revision's decoder takes num_logits_to_keep and
+# adds decoder_gqa.int4.onnx, which updates the KV cache in place (#156).
+QWEN3_ASR_REVISION = "ec5f412eea0d323cd598382c9396a7aaf67149a3"
+
 # Canary-1b-v2 (NVIDIA, via onnx-asr): the same 25 languages as Parakeet TDT v3,
 # but the language is part of its prompt, so it transcribes the language it is
 # asked for instead of guessing. The onnx-asr backend uses it for every one of
