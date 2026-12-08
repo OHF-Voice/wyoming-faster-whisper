@@ -402,6 +402,7 @@ class Qwen3AsrTranscriber(Transcriber):
         local_files_only: bool = False,
         cpu_threads: int = 4,
         device: str = "cpu",
+        revision: Optional[str] = None,
     ) -> None:
         """Initialize model."""
         model_dir = Path(model_id)
@@ -410,6 +411,7 @@ class Qwen3AsrTranscriber(Transcriber):
                 snapshot_download(
                     model_id,
                     cache_dir=str(Path(cache_dir).resolve()),
+                    revision=revision,
                     local_files_only=local_files_only,
                     allow_patterns=_ALLOW_PATTERNS,
                 )
@@ -984,6 +986,7 @@ class Qwen3AsrStreamingTranscriber(Qwen3AsrTranscriber):
         vad_clip: bool = False,
         vad_clip_threshold: float = 0.5,
         vad_clip_pad_ms: int = 400,
+        revision: Optional[str] = None,
     ) -> None:
         super().__init__(
             model_id,
@@ -991,6 +994,7 @@ class Qwen3AsrStreamingTranscriber(Qwen3AsrTranscriber):
             local_files_only=local_files_only,
             cpu_threads=cpu_threads,
             device=device,
+            revision=revision,
         )
         self.chunk_seconds = chunk_seconds
         self.vad_clip = vad_clip

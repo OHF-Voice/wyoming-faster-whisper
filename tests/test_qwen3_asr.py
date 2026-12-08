@@ -236,6 +236,24 @@ def stub_runtime_fixture(monkeypatch):
     )
 
 
+def test_revision_reaches_snapshot_download(
+    tmp_path, stub_runtime, monkeypatch
+) -> None:
+    model_dir = _fake_model_dir(tmp_path, merged=True)
+    calls = []
+
+    def snapshot_download(repo_id, **kwargs):
+        calls.append((repo_id, kwargs))
+        return str(model_dir)
+
+    monkeypatch.setattr(qwen3_asr_handler, "snapshot_download", snapshot_download)
+    qwen3_asr_handler.Qwen3AsrStreamingTranscriber(
+        "org/model", str(tmp_path), revision="abc123"
+    )
+    assert calls == [("org/model", calls[0][1])]
+    assert calls[0][1]["revision"] == "abc123"
+
+
 def test_merged_decoder_is_preferred_when_present(tmp_path, stub_runtime) -> None:
     model = qwen3_asr_handler.Qwen3AsrTranscriber(
         str(_fake_model_dir(tmp_path, merged=True)), str(tmp_path)

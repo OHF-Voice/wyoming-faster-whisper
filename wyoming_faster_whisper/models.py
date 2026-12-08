@@ -23,6 +23,8 @@ from .const import (
     PARAKEET_AUTO_LANGUAGES,
     PARAKEET_LANGUAGES,
     QWEN3_ASR_LANGUAGES,
+    QWEN3_ASR_MODEL,
+    QWEN3_ASR_REVISION,
     SENSE_VOICE_LANGUAGES,
     SttLibrary,
     Transcriber,
@@ -389,6 +391,7 @@ class ModelLoader:
                     model,
                     cache_dir=self.download_dir,
                     local_files_only=local_files_only,
+                    revision=QWEN3_ASR_REVISION if model == QWEN3_ASR_MODEL else None,
                     cpu_threads=self.cpu_threads,
                     device=self.device,
                     # The dispatcher clips only batch WAVs, so a streaming
@@ -406,6 +409,7 @@ class ModelLoader:
                 model,
                 cache_dir=self.download_dir,
                 local_files_only=local_files_only,
+                revision=QWEN3_ASR_REVISION if model == QWEN3_ASR_MODEL else None,
                 cpu_threads=self.cpu_threads,
                 device=self.device,
             )
@@ -720,7 +724,7 @@ def guess_model(
         # Merged decoder: same weights as qwen3-asr-0.6b-onnx-int4, but the
         # biasing prompt's KV cache is reusable and the package is 785 MB rather
         # than 1.4 GB. The split repo still works if given explicitly.
-        return "rhasspy/qwen3-asr-0.6b-onnx-int4-merged"
+        return QWEN3_ASR_MODEL
 
     if stt_library == SttLibrary.FUNASR:
         return "FunAudioLLM/SenseVoiceSmall"

@@ -26,6 +26,8 @@ from wyoming_faster_whisper.const import (
     PARAKEET_AUTO_LANGUAGES,
     PARAKEET_LANGUAGES,
     QWEN3_ASR_LANGUAGES,
+    QWEN3_ASR_MODEL,
+    QWEN3_ASR_REVISION,
     SENSE_VOICE_LANGUAGES,
     SttLibrary,
 )
@@ -849,3 +851,35 @@ def test_auto_reports_lithuanian_through_onnx_asr() -> None:
 def test_auto_reports_canary_languages_either_way(memory_bytes) -> None:
     # Whichever of Canary and Parakeet they end up on, both can transcribe them.
     assert CANARY_AUTO_LANGUAGES <= _languages(memory_bytes=memory_bytes)
+
+
+def _qwen3_asr_kwargs(monkeypatch, model: str, streaming: bool) -> dict:
+    """Return the keyword arguments the loader gives a qwen3-asr transcriber."""
+    calls = []
+
+    def transcriber(*args, **kwargs):
+        calls.append(kwargs)
+        return "transcriber"
+
+    module = SimpleNamespace(
+        Qwen3AsrTranscriber=transcriber, Qwen3AsrStreamingTranscriber=transcriber
+    )
+    monkeypatch.setitem(sys.modules, "wyoming_faster_whisper.qwen3_asr_handler", module)
+    _loader()._build_transcriber(
+        SttLibrary.QWEN3_ASR, model, streaming=streaming, local_files_only=True
+    )
+    return calls[0]
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+def test_qwen3_asr_default_is_pinned(monkeypatch, streaming) -> None:
+    assert guess_model(SttLibrary.QWEN3_ASR, "en", False) == QWEN3_ASR_MODEL
+    kwargs = _qwen3_asr_kwargs(monkeypatch, QWEN3_ASR_MODEL, streaming)
+    assert kwargs["revision"] == QWEN3_ASR_REVISION
+
+
+def test_other_qwen3_asr_models_are_not_pinned(monkeypatch) -> None:
+    kwargs = _qwen3_asr_kwargs(
+        monkeypatch, "craigandrews/qwen3-asr-1.7b-onnx-int4-merged", False
+    )
+    assert kwargs["revision"] is None
