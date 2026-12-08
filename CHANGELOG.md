@@ -1,5 +1,47 @@
 # Changelog
 
+## 3.12.0
+
+- `qwen3-asr` is faster and uses less memory on the CPU (#156 by @candrews,
+  #155). Its default model, `rhasspy/qwen3-asr-0.6b-onnx-int4-merged`, has two
+  new decoder graphs; the weights are unchanged, so an existing download fetches
+  only about 1.5 MB:
+  - the decoder computes logits only for the positions that are read, instead of
+    running the 151936-wide `lm_head` over the whole prompt and audio and
+    discarding all but a row or two
+  - on the CPU, `decoder_gqa.int4.onnx` (onnxruntime's fused
+    `GroupQueryAttention` over the same weights) updates the KV cache in place
+    instead of copying all of it on every decoder step. CUDA still uses
+    `decoder_merged`
+  - On 4 cores of a Ryzen 9 5950X with onnxruntime 1.32, measured in pairs on a
+    busy machine: 38 short commands with and without a prompt took 15% less
+    time, a 3.1 s command with a 50-name prompt 11% less (26% less CPU time),
+    19.5 s of audio 18% less, and the end of a streamed 19.5 s clip 28% less.
+    Peak memory went from 2.29 to 1.82 GB. All 41 transcripts were identical.
+    On an idle Ryzen 7 5700X, #156 measured 0.75 → 0.47 s for the 50-name
+    command and 2.85 → 1.76 s for the 19.5 s of audio
+  - Models without the new graphs, including the split
+    `rhasspy/qwen3-asr-0.6b-onnx-int4`, work as before.
+    `craigandrews/qwen3-asr-1.7b-onnx-int4-merged` has both since revision
+    `53a0e32`
+  - The default model is now pinned to a revision, like Fluid Speech Pro. With
+    `--local-files-only`, start once without it first so that revision is
+    downloaded
+
+- Python 3.11 or later is now required (was 3.8; 3.8 to 3.10 are past their end
+  of life). The `qwen3-asr` extra requires onnxruntime 1.32, and
+  `qwen3-asr-gpu` onnxruntime-gpu 1.26: `GroupQueryAttention` gives wrong
+  results on onnxruntime 1.18 and 1.19
+
+- The Docker image is now based on Debian trixie instead of bookworm, like the
+  Home Assistant app's image, so it runs Python 3.13 instead of 3.11 (#144)
+
+- If the `sherpa` provider config file (`sherpa_session.cfg`) is missing,
+  `sherpa` now logs a warning and runs without it, instead of sherpa-onnx
+  exiting the whole server as in the 3.10.0 Docker image (#174 by @hannan72,
+  #163). Without the file, onnxruntime threads keep spinning for a moment after
+  each transcript
+
 ## 3.11.1
 
 3.11.0 was tagged but not published: with huggingface_hub 2.x, as in the Docker

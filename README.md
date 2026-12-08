@@ -305,6 +305,14 @@ Accuracy is unchanged: on LibriSpeech test-other (n=200) the two produce
 byte-identical transcripts with no prompt (5.35% WER for both), and 5.33% vs
 5.43% with a 50-name prompt.
 
+Since 3.12.0 the default model's decoder also computes logits only for the
+positions that are read, and on the CPU a second graph,
+`decoder_gqa.int4.onnx`, updates the KV cache in place instead of copying all of
+it on every step (#156). On 4 cores of a desktop CPU that took 11-18% off
+batch transcription, 28% off the end of a streamed 19.5s clip, and peak memory
+from 2.29 to 1.82 GB, with identical transcripts. The Pi 5 numbers above were
+measured before that change.
+
 ### Streaming on qwen3-asr
 
 `--qwen3-asr-streaming` makes `qwen3-asr` transcribe while the speaker is still

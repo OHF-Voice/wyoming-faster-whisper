@@ -1,6 +1,6 @@
 [project]
 name = "wyoming-faster-whisper"
-version = "3.11.1"
+version = "3.12.0"
 description = "Wyoming Server for Faster Whisper"
 readme = "README.md"
 requires-python = ">=3.11"
