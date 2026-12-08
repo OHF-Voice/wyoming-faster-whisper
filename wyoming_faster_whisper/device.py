@@ -173,8 +173,20 @@ def sherpa_session_provider(provider: str) -> str:
     SessionOptions.AddConfigEntry (sherpa-onnx 1.13.5 and later). On the CPU,
     point it at a file that turns thread spinning off, as for the other
     onnxruntime backends (issue #135). Other providers are returned unchanged.
+
+    If the file is missing, fall back to the plain provider: sherpa-onnx exits
+    the whole process when it cannot open a provider config file (issue #163),
+    and spinning threads are a much smaller problem than no transcription.
     """
     if provider != "cpu":
+        return provider
+
+    if not SHERPA_CPU_CONFIG.is_file():
+        _LOGGER.warning(
+            "sherpa-onnx config file %s is missing; running without it, so "
+            "onnxruntime threads keep spinning after each transcript",
+            SHERPA_CPU_CONFIG,
+        )
         return provider
 
     return f"{provider}:{SHERPA_CPU_CONFIG}"

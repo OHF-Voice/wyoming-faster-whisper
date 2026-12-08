@@ -182,6 +182,21 @@ def test_sherpa_session_provider_leaves_cuda_alone() -> None:
     assert sherpa_session_provider("cuda") == "cuda"
 
 
+def test_sherpa_session_provider_without_the_config_file(
+    monkeypatch, tmp_path, caplog
+) -> None:
+    # sherpa-onnx exits the process on a provider config file it cannot open,
+    # so a missing file (as in the 3.10.0 Docker image, issue #163) must fall
+    # back to the plain provider instead.
+    monkeypatch.setattr(
+        "wyoming_faster_whisper.device.SHERPA_CPU_CONFIG", tmp_path / "missing.cfg"
+    )
+
+    assert sherpa_session_provider("cpu") == "cpu"
+    assert len(caplog.records) == 1
+    assert "missing.cfg" in caplog.records[0].getMessage()
+
+
 def test_sherpa_cpu_config_turns_off_both_pools() -> None:
     # Read the file the way sherpa-onnx does: key=value per line, # comments.
     entries = {}
