@@ -15,11 +15,19 @@
     `decoder_merged`
   - On 4 cores of a Ryzen 9 5950X with onnxruntime 1.32, measured in pairs on a
     busy machine: 38 short commands with and without a prompt took 15% less
-    time, a 3.1 s command with a 50-name prompt 11% less (26% less CPU time),
-    19.5 s of audio 18% less, and the end of a streamed 19.5 s clip 28% less.
-    Peak memory went from 2.29 to 1.82 GB. All 41 transcripts were identical.
-    On an idle Ryzen 7 5700X, #156 measured 0.75 → 0.47 s for the 50-name
-    command and 2.85 → 1.76 s for the 19.5 s of audio
+    time, a 3.1 s command just after switching to a 50-name prompt 11% less
+    (26% less CPU time), 19.5 s of audio 18% less, and the end of a streamed
+    19.5 s clip 28% less. Peak memory went from 2.29 to 1.82 GB. All 41
+    transcripts were identical. On an idle Ryzen 7 5700X, #156 measured
+    0.75 → 0.47 s for the 50-name command and 2.85 → 1.76 s for the 19.5 s of
+    audio
+  - On a Raspberry Pi 5 (4 threads), measured the same way, the gain is larger.
+    The 3.1 s command with a 50-name prompt took 1.82 → 1.10 s once the prompt
+    was cached (40% less, now the same as with no prompt) and 3.05 → 2.05 s
+    just after switching to it. The 38 short commands took 17% less time,
+    19.5 s of audio 6.34 → 4.14 s, and the end of the streamed clip
+    6.52 → 4.33 s. Peak memory went from 1.90 to 1.58 GB. All transcripts were
+    identical, including 3.11.1's with the new graphs
   - Models without the new graphs, including the split
     `rhasspy/qwen3-asr-0.6b-onnx-int4`, work as before.
     `craigandrews/qwen3-asr-1.7b-onnx-int4-merged` has both since revision

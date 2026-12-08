@@ -308,10 +308,13 @@ byte-identical transcripts with no prompt (5.35% WER for both), and 5.33% vs
 Since 3.12.0 the default model's decoder also computes logits only for the
 positions that are read, and on the CPU a second graph,
 `decoder_gqa.int4.onnx`, updates the KV cache in place instead of copying all of
-it on every step (#156). On 4 cores of a desktop CPU that took 11-18% off
-batch transcription, 28% off the end of a streamed 19.5s clip, and peak memory
-from 2.29 to 1.82 GB, with identical transcripts. The Pi 5 numbers above were
-measured before that change.
+it on every step (#156). Transcripts are identical. On a Pi 5 (4 threads), a
+3.1s command with a cached 50-name prompt went from 1.82s to 1.10s, the same as
+with no prompt (1.09s), and the first command after switching to that prompt
+from 3.05s to 2.05s. The end of a streamed 19.5s clip went from 6.52s to 4.33s,
+and peak memory from 1.90 to 1.58 GB. On 4 cores of a desktop CPU the gain is
+smaller: 11-18% off batch transcription and 28% off the end of the streamed
+clip. The table above was measured before that change.
 
 ### Streaming on qwen3-asr
 
