@@ -90,7 +90,7 @@ Pinning a backend narrows it:
 | `faster-whisper`, `transformers` | Whisper's 100 (just `en` for a `.en` checkpoint) |
 | `qwen3-asr` | 31 |
 | `sherpa` | 25 (Fluid Speech Pro) |
-| `sherpa --sherpa-streaming` | `de`, `en`, `es`, `fr` (the published Kroko models) |
+| `sherpa --sherpa-streaming` | 25: `de`, `en`, `es`, `fr` stream (the published Kroko models), the rest use Fluid Speech Pro |
 | `funasr` | `en`, `ja`, `ko`, `yue`, `zh`, `zh-CN`, `zh-HK`, `zh-TW` (SenseVoice) |
 | `onnx-asr` | `ru` (GigaAM), `lt` (LT_ausys), and Canary-1b-v2's other 23 |
 
@@ -177,9 +177,11 @@ go to their streaming Kroko models instead; on the same recordings
 they were about as accurate (German 5.6% WER and Spanish 2.9% on the
 voice-datasets, French 9.4% on Speech-MASSIVE with greedy decoding), and German
 and Spanish finished about 30 ms after the audio ended. The other languages
-above have no streaming model, so they stay
-with `faster-whisper` (Bulgarian and Slovak still get Canary when there is
-memory for it, since it does not stream either way).
+above have no streaming model, so they keep Fluid Speech Pro, which is loaded
+alongside the streaming models when a server handles both (Bulgarian and Slovak
+still get Canary when there is memory for it, since it does not stream either
+way). That holds for `--stt-library sherpa --sherpa-streaming` too, unless
+`--model` names a streaming model to use for every language.
 
 None of the backends `auto` picks besides `faster-whisper` take a prompt, so
 [name biasing](#biasing-toward-your-home-assistant-names) does not apply to
