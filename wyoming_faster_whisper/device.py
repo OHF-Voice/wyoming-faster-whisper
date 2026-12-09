@@ -6,7 +6,8 @@ hardware: CTranslate2 and sherpa-onnx take "cpu"/"cuda", torch takes
 providers. Resolving that in one place keeps the string-sniffing out of the five
 handlers, and keeps the rules testable without any backend installed.
 
-Accepted values are "cpu", "cuda", and "cuda:N". Anything else is passed through
+Accepted values are "cpu", "cuda", and "cuda:N", plus "mps" (Apple Silicon)
+for the torch-based backends. Anything else is passed through
 unchanged to the torch- and CTranslate2-based backends (so "auto", "mps", or
 "xpu" still reach the library that understands them) and treated as CPU for the
 onnxruntime-based ones, which need an explicit provider list.
@@ -58,6 +59,20 @@ def torch_device(device: str) -> str:
     entry point alongside the other translations here.
     """
     return device.strip()
+
+
+def torch_half_precision(device: str) -> bool:
+    """Report whether a torch-based backend should load its model in float16.
+
+    True on CUDA and on Apple Silicon's "mps" device: both run float16 natively,
+    which halves the memory a model needs. On the CPU float16 arithmetic is
+    emulated and slower, so models stay in float32 there.
+    """
+    if is_gpu(device):
+        return True
+
+    base, _, _ = device.strip().lower().partition(":")
+    return base == "mps"
 
 
 def ctranslate2_device(device: str) -> Tuple[str, Optional[int]]:
