@@ -8,7 +8,7 @@ import torch
 from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
 from .const import Transcriber
-from .device import is_gpu, torch_device
+from .device import torch_device, torch_half_precision
 from .languages import whisper_language
 
 _RATE = 16000
@@ -29,10 +29,12 @@ class TransformersTranscriber(Transcriber):
             model_id, cache_dir=cache_dir, local_files_only=local_files_only
         )
 
-        # float16 on the GPU: Whisper is trained in fp16 and every GPU worth
-        # using has tensor cores for it. Keep float32 on the CPU, where fp16
-        # arithmetic is emulated and slower.
-        self.torch_dtype = torch.float16 if is_gpu(device) else torch.float32
+        # float16 on a GPU (CUDA or Apple Silicon): Whisper is trained in fp16
+        # and every GPU worth using runs it natively. Keep float32 on the CPU,
+        # where fp16 arithmetic is emulated and slower.
+        self.torch_dtype = (
+            torch.float16 if torch_half_precision(device) else torch.float32
+        )
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(
             model_id,
             cache_dir=cache_dir,
