@@ -175,31 +175,109 @@ def test_auto_canary_languages_use_parakeet_without_onnx_asr() -> None:
     )
 
 
+def _streaming_loader(
+    preferred_stt_library=SttLibrary.AUTO, model=None, memory_bytes=None
+) -> ModelLoader:
+    """A --sherpa-streaming loader whose builder records what it was asked for."""
+    loader = _loader(sherpa_streaming=True)
+    loader.preferred_stt_library = preferred_stt_library
+    loader.preferred_language = None
+    loader.model = model
+    loader.memory_bytes = memory_bytes
+    loader._available = dict(_ALL_AVAILABLE)  # noqa: SLF001
+    loader.built = []  # type: ignore[attr-defined]
+
+    def build(stt_library, model, streaming, local_files_only):
+        loader.built.append((stt_library, model, streaming))  # type: ignore
+        return object()
+
+    loader._build_transcriber = build  # type: ignore[method-assign]
+    return loader
+
+
+_KROKO = "sherpa-onnx-streaming-zipformer-{}-kroko-2025-08-06"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("language", "expected"),
     [
-        # Kroko has streaming models for these, as it does for English.
-        ("en", SttLibrary.SHERPA),
-        ("de", SttLibrary.SHERPA),
-        ("es", SttLibrary.SHERPA),
-        ("fr", SttLibrary.SHERPA),
-        # No streaming model: sherpa would hand them the English one.
-        ("pl", SttLibrary.FASTER_WHISPER),
-        ("bg", SttLibrary.FASTER_WHISPER),
+        # Kroko has streaming models for these.
+        ("en", (SttLibrary.SHERPA, _KROKO.format("en"), True)),
+        ("de", (SttLibrary.SHERPA, _KROKO.format("de"), True)),
+        ("es-MX", (SttLibrary.SHERPA, _KROKO.format("es"), True)),
+        ("fr", (SttLibrary.SHERPA, _KROKO.format("fr"), True)),
+        # No streaming model: keep offline Fluid rather than the English Kroko
+        # model or Whisper tiny/base.
+        ("pl", (SttLibrary.SHERPA, FLUID_MODEL, False)),
+        ("pl-PL", (SttLibrary.SHERPA, FLUID_MODEL, False)),
+        ("nl", (SttLibrary.SHERPA, FLUID_MODEL, False)),
+        # Canary doesn't fit (no memory figure): the Fluid fallback, offline.
+        ("bg", (SttLibrary.SHERPA, FLUID_MODEL, False)),
     ],
 )
-def test_auto_with_sherpa_streaming_keeps_languages_without_a_kroko_model(
+async def test_auto_with_sherpa_streaming_streams_only_kroko_languages(
     language, expected
 ) -> None:
-    assert _guess(SttLibrary.AUTO, language, sherpa_streaming=True) == expected
+    loader = _streaming_loader()
+    await loader.load_transcriber(language)
+    assert loader.built == [expected]  # type: ignore[attr-defined]
 
 
-def test_auto_with_sherpa_streaming_still_prefers_canary() -> None:
+@pytest.mark.asyncio
+async def test_sherpa_streaming_loads_both_models_side_by_side() -> None:
+    # One server with English and Polish pipelines: each gets its own model,
+    # and each is loaded once.
+    loader = _streaming_loader()
+    for language in ("en", "pl", "en", "pl"):
+        await loader.load_transcriber(language)
+
+    assert loader.built == [  # type: ignore[attr-defined]
+        (SttLibrary.SHERPA, _KROKO.format("en"), True),
+        (SttLibrary.SHERPA, FLUID_MODEL, False),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_auto_with_sherpa_streaming_still_prefers_canary() -> None:
     # Canary isn't a sherpa model, so streaming doesn't affect it.
-    assert (
-        _guess(SttLibrary.AUTO, "bg", sherpa_streaming=True, memory_bytes=_ENOUGH)
-        == SttLibrary.ONNX_ASR
-    )
+    loader = _streaming_loader(memory_bytes=_ENOUGH)
+    await loader.load_transcriber("bg")
+    assert loader.built == [  # type: ignore[attr-defined]
+        (SttLibrary.ONNX_ASR, CANARY_MODEL, False)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_explicit_sherpa_streaming_keeps_fluid_without_a_kroko_model() -> None:
+    loader = _streaming_loader(SttLibrary.SHERPA)
+    await loader.load_transcriber("pl")
+    await loader.load_transcriber("de")
+    # Before, Polish got the English streaming model.
+    assert loader.built == [  # type: ignore[attr-defined]
+        (SttLibrary.SHERPA, FLUID_MODEL, False),
+        (SttLibrary.SHERPA, _KROKO.format("de"), True),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_explicit_streaming_model_streams_every_language() -> None:
+    # --model is the user's choice; streaming isn't second-guessed per language.
+    loader = _streaming_loader(SttLibrary.SHERPA, model="user/streaming-pl")
+    await loader.load_transcriber("pl")
+    assert loader.built == [  # type: ignore[attr-defined]
+        (SttLibrary.SHERPA, "user/streaming-pl", True)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_sherpa_streaming_without_a_language_streams_english() -> None:
+    # The pre-load at startup has no language: the English Kroko model, as before.
+    loader = _streaming_loader(SttLibrary.SHERPA)
+    await loader.load_transcriber()
+    assert loader.built == [  # type: ignore[attr-defined]
+        (SttLibrary.SHERPA, _KROKO.format("en"), True)
+    ]
 
 
 def test_auto_with_explicit_model_skips_per_language_selection() -> None:
@@ -651,11 +729,11 @@ def test_explicit_qwen3_reports_filipino_and_cantonese() -> None:
     assert {"fil", "zh-HK"} <= languages
 
 
-def test_streaming_sherpa_reports_only_the_published_kroko_languages() -> None:
-    assert _languages(SttLibrary.SHERPA, sherpa_streaming=True) == (
-        KROKO_STREAMING_LANGUAGES
-    )
-    # Streaming only narrows sherpa; it is ignored for every other backend.
+def test_streaming_sherpa_reports_the_offline_languages_too() -> None:
+    # Kroko's four stream; the other 21 keep Fluid Speech Pro.
+    assert KROKO_STREAMING_LANGUAGES < PARAKEET_LANGUAGES
+    assert _languages(SttLibrary.SHERPA, sherpa_streaming=True) == (PARAKEET_LANGUAGES)
+    # Streaming is ignored for every other backend.
     assert _languages(SttLibrary.FUNASR, sherpa_streaming=True) == (
         SENSE_VOICE_LANGUAGES
     )

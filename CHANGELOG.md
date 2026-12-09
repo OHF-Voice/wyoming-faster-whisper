@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- With `--sherpa-streaming`, languages that have no streaming Kroko model keep
+  Fluid Speech Pro (offline) instead of dropping to Whisper `tiny-int8`/
+  `base-int8` under `--stt-library auto`, or getting the English streaming model
+  under `--stt-library sherpa`. That is Polish, Dutch, Italian, Portuguese,
+  Hungarian, and Romanian, and Bulgarian and Slovak when Canary doesn't fit in
+  memory: Polish was 2.4-3.1% WER on short commands with Parakeet v3 against
+  22.7-25.3% with `tiny-int8`. German, English, Spanish, and French still stream.
+  Without `--model`, `--stt-library sherpa --sherpa-streaming` now advertises
+  all 25 Fluid Speech Pro languages instead of 4.
+
 ## 3.12.0
 
 - `qwen3-asr` is faster and uses less memory on the CPU (#156 by @candrews,

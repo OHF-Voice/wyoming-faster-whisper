@@ -140,7 +140,6 @@ class ModelLoader:
             self.model,
             language,
             **self._available_backends(),
-            sherpa_streaming=self.sherpa_streaming,
             memory_bytes=self.memory_bytes,
         )
         self._stt_library[language] = stt_library
@@ -202,7 +201,7 @@ class ModelLoader:
         languages: Set[str] = set()
         for language in ALL_LANGUAGES:
             stt_library = self.resolve_stt_library(language)
-            streaming = self.is_streaming(stt_library)
+            streaming = self.is_streaming(stt_library, language)
             if language in library_languages(stt_library, streaming=streaming):
                 languages.add(language)
             elif self.model is not None and language in WHISPER_LANGUAGES:
@@ -212,10 +211,26 @@ class ModelLoader:
 
         return languages
 
-    def is_streaming(self, stt_library: SttLibrary) -> bool:
-        """Report whether a backend was asked to transcribe while audio arrives."""
+    def is_streaming(
+        self, stt_library: SttLibrary, language: Optional[str] = None
+    ) -> bool:
+        """Report whether a backend will transcribe a language while audio arrives.
+
+        --sherpa-streaming applies only where there is a streaming model to run.
+        The default ones (Kroko) are per-language and published for just a few;
+        any other language keeps the offline default, Fluid Speech Pro, rather
+        than being handed the English streaming model. A --model is the user's
+        choice for every language.
+        """
         if stt_library == SttLibrary.SHERPA:
-            return self.sherpa_streaming
+            if not self.sherpa_streaming:
+                return False
+
+            language = language or self.preferred_language
+            if (self.model is not None) or (language is None):
+                return True
+
+            return base_language(language) in KROKO_STREAMING_LANGUAGES
 
         if stt_library == SttLibrary.QWEN3_ASR:
             return self.qwen3_asr_streaming
@@ -235,7 +250,7 @@ class ModelLoader:
         language = language or self.preferred_language
         stt_library = self.resolve_stt_library(language)
 
-        streaming = self.is_streaming(stt_library)
+        streaming = self.is_streaming(stt_library, language)
 
         # Select model
         model = self.model
@@ -555,7 +570,6 @@ def guess_stt_library(
     has_onnx_asr: bool,
     has_funasr: bool,
     has_qwen3_asr: bool = False,
-    sherpa_streaming: bool = False,
     memory_bytes: Optional[int] = None,
 ) -> SttLibrary:
     """Resolve which speech-to-text library to use.
@@ -601,20 +615,20 @@ def guess_stt_library(
                 # language. Numbers in const.
                 return SttLibrary.ONNX_ASR
 
-            if (
-                (base in (PARAKEET_AUTO_LANGUAGES | CANARY_AUTO_LANGUAGES))
-                and has_sherpa
-                and ((not sherpa_streaming) or (base in KROKO_STREAMING_LANGUAGES))
+            if (base in (PARAKEET_AUTO_LANGUAGES | CANARY_AUTO_LANGUAGES)) and (
+                has_sherpa
             ):
                 # Fluid Speech Pro via sherpa, which picks the language from the
                 # audio itself; only languages where that was measured to work
                 # (or where it still beats Whisper, when Canary can't run).
-                # --sherpa-streaming swaps in the per-language Kroko models, so
-                # a language without one stays with faster-whisper rather than
-                # getting the English model. Of these languages that leaves de,
-                # es, and fr, whose Kroko models did about as well as Parakeet
-                # v3 on the same short recordings (WER de 5.6 vs 5.1 %, es 2.9
-                # vs 4.3 %; fr 9.4 vs 8.1 % on Speech-MASSIVE, see const.py).
+                # --sherpa-streaming swaps in the per-language Kroko models for
+                # de, es, and fr, which did about as well as Parakeet v3 on the
+                # same short recordings (WER de 5.6 vs 5.1 %, es 2.9 vs 4.3 %;
+                # fr 9.4 vs 8.1 % on Speech-MASSIVE, see const.py). The others
+                # have no streaming model and keep offline Fluid (see
+                # is_streaming) rather than falling back to Whisper, which is far
+                # less accurate there (Polish: Parakeet v3 2.4-3.1 % WER against
+                # 22.7-25.3 % for tiny-int8 and 10.2-11.5 % for base-int8).
                 return SttLibrary.SHERPA
 
             if (
