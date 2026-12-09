@@ -577,6 +577,27 @@ install the same `onnxruntime` module and whichever lands second wins, silently,
 since the CPU provider still loads every model. Reinstall `onnxruntime-gpu`
 last. `Dockerfile.gpu` does exactly this and is the working reference.
 
+### Apple Silicon (MPS)
+
+There is no MLX backend, but on a Mac with Apple Silicon the torch-based
+`transformers` backend runs on the GPU through PyTorch's `mps` device:
+
+``` sh
+script/setup --transformers
+script/run --stt-library transformers --device mps \
+    --model openai/whisper-large-v3-turbo --language en \
+    --uri 'tcp://0.0.0.0:10300' --data-dir /data
+```
+
+On `mps` the model is loaded in float16, as on CUDA, which halves its memory.
+Without `--model`, an Apple Silicon Mac gets the same small default as other
+ARM machines (`openai/whisper-tiny.en` for English), so name a larger Whisper
+checkpoint to make use of the GPU.
+
+The other backends run on the CPU on a Mac: CTranslate2 (faster-whisper) has
+no Metal support, and the onnxruntime-based backends only know CUDA. Docker on
+macOS has no GPU access, so use a local install rather than the Docker image.
+
 ## Environment Variables
 
 Every command-line option can also be set from the environment, which is what
