@@ -76,3 +76,22 @@ def test_cgroup_quota_caps_the_cores(tmp_path, cpus, cpu_max, expected) -> None:
 
 def test_the_real_system_gets_at_least_one_thread() -> None:
     assert cpu.default_cpu_threads() >= 1
+
+
+@pytest.mark.parametrize(
+    ("mount", "quota", "expected"),
+    [
+        ("cpu", "250000", 2),
+        ("cpu,cpuacct", "50000", 1),
+        ("cpu", "-1", 4),  # no quota
+    ],
+)
+def test_cgroup_v1_quota_caps_the_cores(tmp_path, cpus, mount, quota, expected) -> None:
+    cpus(*range(8))
+    root = _root(tmp_path, _SMT)
+    controller = root / "sys/fs/cgroup" / mount
+    controller.mkdir(parents=True)
+    (controller / "cpu.cfs_quota_us").write_text(quota)
+    (controller / "cpu.cfs_period_us").write_text("100000")
+
+    assert cpu.default_cpu_threads(root) == expected
