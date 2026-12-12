@@ -245,3 +245,14 @@ def test_default_uri_survives_an_unreadable_file(tmp_path: Path) -> None:
     assert default_uri({"WYO_WHISPER_URI_FILE": str(tmp_path / "missing")}) == (
         DEFAULT_URI
     )
+
+
+async def test_main_rewrites_explicit_wildcard_uri(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The CLI accepts the same listen URI as WYO_WHISPER_URI."""
+    async with fake_server(_describe_responder) as uri:
+        monkeypatch.setattr(
+            "sys.argv", ["health_check", "--uri", uri.replace("127.0.0.1", "")]
+        )
+        await main()
