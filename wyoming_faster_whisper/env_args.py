@@ -81,6 +81,10 @@ def parse_args(
         default = _convert(parser, action, var_name, value)
 
         if isinstance(action, _AppendAction):
+            if not default:
+                # A path list made only of separators supplies no directories.
+                continue
+
             append_defaults[action.dest] = default
             action.default = None
         else:
