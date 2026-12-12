@@ -78,7 +78,7 @@ def _measure_tail_padding(recognizer: "so.OnlineRecognizer") -> int:
 # their external weights, and tokens.txt. A repository laid out for onnx-asr as
 # well (FLUID_MODEL) also holds decoder_joint-model, onnx-asr's combined
 # decoder/joiner, and some hold "clean mode" graphs; sherpa needs neither.
-_HF_ALLOW_PATTERNS = ["*.int8.onnx", "*.int8.onnx.data", "tokens.txt"]
+_HF_ALLOW_PATTERNS = ["*.onnx", "*.onnx.data", "tokens.txt"]
 _HF_IGNORE_PATTERNS = ["*_joint*", "*.clean.*"]
 
 
