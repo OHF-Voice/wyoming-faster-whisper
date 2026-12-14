@@ -104,6 +104,7 @@ async def main() -> None:
     parser.add_argument(
         "--uri",
         default=default_uri(),
+        type=_to_loopback,
         help="unix:// or tcp:// (default: %(default)s)",
     )
     parser.add_argument(
