@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.13.0
 
 - With `--sherpa-streaming`, languages that have no streaming Kroko model keep
   Fluid Speech Pro (offline) instead of dropping to Whisper `tiny-int8`/
@@ -10,7 +10,34 @@
   memory: Polish was 2.4-3.1% WER on short commands with Parakeet v3 against
   22.7-25.3% with `tiny-int8`. German, English, Spanish, and French still stream.
   Without `--model`, `--stt-library sherpa --sherpa-streaming` now advertises
-  all 25 Fluid Speech Pro languages instead of 4.
+  all 25 Fluid Speech Pro languages instead of 4 (#177).
+
+- `sherpa` can load a Hugging Face repository that has no int8 graphs, such as
+  an fp32 export (#182 by @tannisroot). It downloads the int8 graphs when the
+  repository has them, and every graph only when it doesn't, so a repository
+  with both still downloads only int8.
+
+- With `--device mps` on Apple Silicon, the `transformers` backend loads the
+  model in float16, as on CUDA, instead of float32: half the memory. The README
+  has a new "Apple Silicon (MPS)" section on running on a Mac's GPU (#176 by
+  @spiritcoder666, #136).
+
+- onnx-asr 0.13.0 (#179 by @Morvex885), which adds GigaAM v4, GigaAM
+  Multilingual v2, Wav2Vec2/XLS-R CTC, and NeMo QuartzNet/Jasper models to
+  `--stt-library onnx-asr`.
+
+- The default `--cpu-threads` now respects a container's CPU limit
+  (`docker run --cpus`) on cgroup v1 hosts too, not only cgroup v2 (#178 by
+  @Chorispora). On such a host a container limited to 2 CPUs used every
+  physical core.
+
+- `WYO_WHISPER_DATA_DIR` made only of path separators now counts as unset
+  instead of starting with no data directory and failing (#180 by
+  @Chorispora).
+
+- The health check's `--uri` accepts the server's listen URI, rewriting a
+  listen-everywhere host (`0.0.0.0`, `::`, or none) to loopback, as it already
+  did for `WYO_WHISPER_URI` (#181 by @Chorispora).
 
 ## 3.12.0
 
