@@ -75,11 +75,17 @@ def _measure_tail_padding(recognizer: "so.OnlineRecognizer") -> int:
 
 
 # Files fetched from a Hugging Face repository: the transducer's int8 graphs with
-# their external weights, and tokens.txt. A repository laid out for onnx-asr as
-# well (FLUID_MODEL) also holds decoder_joint-model, onnx-asr's combined
-# decoder/joiner, and some hold "clean mode" graphs; sherpa needs neither.
-_HF_ALLOW_PATTERNS = ["*.onnx", "*.onnx.data", "tokens.txt"]
+# their external weights, and tokens.txt. A repository with no int8 graphs (an
+# fp32 export) gets every graph instead; one with both gets only int8, since a
+# repository's fp32 graphs are about four times the size and the CPU, where
+# almost every server runs, prefers int8 anyway. A repository laid out for
+# onnx-asr as well (FLUID_MODEL) also holds decoder_joint-model, onnx-asr's
+# combined decoder/joiner, and some hold "clean mode" graphs; sherpa needs
+# neither.
+_HF_INT8_PATTERNS = ["*.int8.onnx", "*.int8.onnx.data", "tokens.txt"]
+_HF_ANY_PATTERNS = ["*.onnx", "*.onnx.data", "tokens.txt"]
 _HF_IGNORE_PATTERNS = ["*_joint*", "*.clean.*"]
+_TRANSDUCER_PARTS = ("encoder", "decoder", "joiner")
 
 
 def _ensure_model(
@@ -99,18 +105,28 @@ def _ensure_model(
         # repositories need it.
         from huggingface_hub import snapshot_download
 
-        # A cache miss with local_files_only raises LocalEntryNotFoundError, a
-        # FileNotFoundError, which ModelLoader treats like any other.
-        snapshot_dir = Path(
-            snapshot_download(
-                repo_id=model_id,
-                revision=revision,
-                cache_dir=str(Path(cache_dir).resolve()),
-                local_files_only=local_files_only,
-                allow_patterns=_HF_ALLOW_PATTERNS,
-                ignore_patterns=_HF_IGNORE_PATTERNS,
+        def download(allow_patterns: List[str]) -> Path:
+            # A cache miss with local_files_only raises LocalEntryNotFoundError,
+            # a FileNotFoundError, which ModelLoader treats like any other.
+            return Path(
+                snapshot_download(
+                    repo_id=model_id,
+                    revision=revision,
+                    cache_dir=str(Path(cache_dir).resolve()),
+                    local_files_only=local_files_only,
+                    allow_patterns=allow_patterns,
+                    ignore_patterns=_HF_IGNORE_PATTERNS,
+                )
             )
-        )
+
+        snapshot_dir = download(_HF_INT8_PATTERNS)
+        if not all(
+            _model_files(snapshot_dir, f"{part}*.int8.onnx")
+            for part in _TRANSDUCER_PARTS
+        ):
+            # No int8 transducer: take whatever graphs the repository has.
+            snapshot_dir = download(_HF_ANY_PATTERNS)
+
         return _link_snapshot(snapshot_dir, Path(cache_dir), model_id)
 
     cache_dir = Path(cache_dir)
@@ -204,6 +220,17 @@ def _link_snapshot(snapshot_dir: Path, cache_dir: Path, model_id: str) -> Path:
     return model_dir
 
 
+def _model_files(model_dir: Path, pattern: str) -> List[Path]:
+    """Return the graphs in a model directory that sherpa could load."""
+    # "decoder*" would also match onnx-asr's combined decoder_joint-model, and
+    # ".clean." graphs are an optional variant; skip both.
+    return sorted(
+        p
+        for p in model_dir.glob(pattern)
+        if ("_joint" not in p.name) and (".clean." not in p.name)
+    )
+
+
 def _find_model_file(model_dir: Path, prefix: str, prefer_int8: bool = True) -> str:
     """Find a model file by prefix, preferring one quantization over the other.
 
@@ -217,18 +244,11 @@ def _find_model_file(model_dir: Path, prefix: str, prefer_int8: bool = True) -> 
     preference and not a requirement.
     """
 
-    def candidates(pattern: str) -> List[Path]:
-        # "decoder*" would also match onnx-asr's combined decoder_joint-model,
-        # and ".clean." graphs are an optional variant; skip both.
-        return sorted(
-            p
-            for p in model_dir.glob(pattern)
-            if ("_joint" not in p.name) and (".clean." not in p.name)
-        )
-
-    int8_matches = candidates(f"{prefix}*.int8.onnx")
+    int8_matches = _model_files(model_dir, f"{prefix}*.int8.onnx")
     other_matches = [
-        p for p in candidates(f"{prefix}*.onnx") if not p.name.endswith(".int8.onnx")
+        p
+        for p in _model_files(model_dir, f"{prefix}*.onnx")
+        if not p.name.endswith(".int8.onnx")
     ]
 
     ordered = (

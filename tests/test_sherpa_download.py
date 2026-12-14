@@ -3,6 +3,7 @@
 import io
 import random
 import tarfile
+from fnmatch import fnmatch
 
 import pytest
 
@@ -117,6 +118,85 @@ def test_a_repository_comes_from_the_hub(tmp_path, monkeypatch) -> None:
     # Only what sherpa loads: no onnx-asr decoder_joint, no clean-mode graphs.
     assert "tokens.txt" in calls[0]["allow_patterns"]
     assert "*_joint*" in calls[0]["ignore_patterns"]
+
+
+def _fake_hub(monkeypatch, tmp_path, repo_files):
+    """Serve a repository holding repo_files, honoring the download's patterns."""
+    calls = []
+
+    def snapshot_download(**kwargs):
+        calls.append(kwargs)
+        snapshot = tmp_path / "hub" / "snapshot"
+        snapshot.mkdir(parents=True, exist_ok=True)
+        for name in repo_files:
+            if any(fnmatch(name, p) for p in kwargs["allow_patterns"]) and not any(
+                fnmatch(name, p) for p in kwargs["ignore_patterns"]
+            ):
+                (snapshot / name).write_text(name)
+
+        return str(snapshot)
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", snapshot_download)
+    return calls
+
+
+def test_a_repository_with_int8_graphs_gets_only_those(tmp_path, monkeypatch) -> None:
+    calls = _fake_hub(
+        monkeypatch,
+        tmp_path,
+        [
+            f"{part}.{kind}"
+            for part in ("encoder", "decoder", "joiner")
+            for kind in ("onnx", "onnx.data", "int8.onnx", "int8.onnx.data")
+        ]
+        + ["tokens.txt"],
+    )
+
+    model_dir = sherpa_handler._ensure_model("org/model", tmp_path)
+
+    assert len(calls) == 1
+    assert sorted(p.name for p in model_dir.iterdir()) == [
+        "decoder.int8.onnx",
+        "decoder.int8.onnx.data",
+        "encoder.int8.onnx",
+        "encoder.int8.onnx.data",
+        "joiner.int8.onnx",
+        "joiner.int8.onnx.data",
+        "tokens.txt",
+    ]
+
+
+def test_a_repository_without_int8_graphs_gets_the_others(
+    tmp_path, monkeypatch
+) -> None:
+    calls = _fake_hub(
+        monkeypatch,
+        tmp_path,
+        [
+            "encoder.onnx",
+            "encoder.onnx.data",
+            "decoder.onnx",
+            "joiner.onnx",
+            "decoder_joint-model.onnx",
+            "tokens.txt",
+            "README.md",
+        ],
+    )
+
+    model_dir = sherpa_handler._ensure_model("org/model", tmp_path)
+
+    assert len(calls) == 2
+    assert sorted(p.name for p in model_dir.iterdir()) == [
+        "decoder.onnx",
+        "encoder.onnx",
+        "encoder.onnx.data",
+        "joiner.onnx",
+        "tokens.txt",
+    ]
+    for part in ("encoder", "decoder", "joiner"):
+        assert sherpa_handler._find_model_file(model_dir, part).endswith(
+            f"/{part}.onnx"
+        )
 
 
 def test_find_model_file_skips_the_onnx_asr_decoder(tmp_path) -> None:
