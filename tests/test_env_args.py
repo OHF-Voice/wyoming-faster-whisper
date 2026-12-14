@@ -230,3 +230,13 @@ def test_help_and_version_ignored() -> None:
     """--help and --version take no value, so they get no variable."""
     args = run(WYO_WHISPER_HELP="1", WYO_WHISPER_VERSION="1")
     assert args.uri == "tcp://0.0.0.0:10300"
+
+
+def test_separator_only_data_dir_is_unset(capsys: pytest.CaptureFixture) -> None:
+    """Empty path components cannot satisfy the required data directory."""
+    env = {"WYO_WHISPER_DATA_DIR": os.pathsep * 2}
+    with pytest.raises(SystemExit):
+        run(["--uri", "tcp://0.0.0.0:10300"], **env)
+
+    assert "--data-dir" in capsys.readouterr().err
+    assert run(BASE_ARGS, **env).data_dir == ["/data"]
