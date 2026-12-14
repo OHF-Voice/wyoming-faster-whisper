@@ -229,8 +229,8 @@ FLUID_MODEL = "rhasspy/fluid-speech-pro-onnx-int8"
 FLUID_REVISION = "b44d4b4a84034f9e65b2a34a8333ea1b518c201e"
 
 # sherpa with --sherpa-streaming. The Kroko streaming zipformers are
-# per-language and only these four are published; guess_model falls back to the
-# English one (with a warning) for anything else.
+# per-language and only these four are published. Without a --model, every
+# other language keeps sherpa's offline model (Fluid Speech Pro) instead.
 KROKO_STREAMING_LANGUAGES = {"de", "en", "es", "fr"}
 
 # onnx-asr's default model is GigaAM, which is Russian-only.
