@@ -19,6 +19,7 @@ from wyoming_faster_whisper.device import (
     sherpa_provider,
     sherpa_session_provider,
     torch_device,
+    torch_half_precision,
     warn_if_no_onnx_gpu,
 )
 
@@ -210,3 +211,17 @@ def test_sherpa_cpu_config_turns_off_both_pools() -> None:
         "SessionConfig.session.intra_op.allow_spinning": "0",
         "SessionConfig.session.inter_op.allow_spinning": "0",
     }
+
+
+# --- torch precision -------------------------------------------------------
+
+
+@pytest.mark.parametrize("device", ["cuda", "cuda:1", "mps", "MPS", " mps ", "mps:0"])
+def test_gpus_use_half_precision(device) -> None:
+    assert torch_half_precision(device)
+
+
+@pytest.mark.parametrize("device", ["cpu", "auto", "xpu", ""])
+def test_cpu_and_unknown_devices_use_full_precision(device) -> None:
+    # Unknown devices keep float32: it works everywhere, float16 may not.
+    assert not torch_half_precision(device)

@@ -74,8 +74,9 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--device",
         default="cpu",
-        help="Device to use for inference: cpu, cuda, or cuda:N (default: cpu). "
-        "CUDA requires the GPU image or GPU-enabled wheels; see README.",
+        help="Device to use for inference: cpu, cuda, cuda:N, or mps (default: cpu). "
+        "CUDA requires the GPU image or GPU-enabled wheels; mps (Apple Silicon) "
+        "works with --stt-library transformers; see README.",
     )
     parser.add_argument(
         "--language",
