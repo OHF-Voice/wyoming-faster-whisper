@@ -38,8 +38,22 @@ jobs:
 
       - name: Install
         id: install
+        # sherpa serves the default model for English and most of Europe, and
+        # onnx-asr the defaults for Russian, Lithuanian and the Canary
+        # languages; without them their tests are skipped. funasr stays out:
+        # it prints to stdout, which breaks the stdio:// tests.
         run: |
-          script/setup --dev --transformers --qwen3-asr --hass
+          script/setup --dev --transformers --sherpa --onnx-asr --qwen3-asr --hass
+
+      - name: Cache models
+        # The end-to-end tests download their models into local/ (Fluid Speech
+        # Pro alone is ~800 MB). The key changes when a default model or a test
+        # does.
+        uses: actions/cache@v4
+        with:
+          path: local
+          key: models-${{ hashFiles('wyoming_faster_whisper/const.py', 'tests/**/*.py') }}
+          restore-keys: models-
 
       - name: Run tests
         run: script/test
