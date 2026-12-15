@@ -26,6 +26,14 @@ def _download_sherpa_model(streaming: bool) -> None:
     _ensure_model(model_id, _LOCAL_DIR, revision=revision)
 
 
+def _download_onnx_asr_model(model: str, quantization: str) -> None:
+    from wyoming_faster_whisper.onnx_asr_handler import OnnxAsrTranscriber
+
+    OnnxAsrTranscriber(
+        model, cache_dir=_LOCAL_DIR, local_files_only=False, quantization=quantization
+    )
+
+
 def _needs(module: str):
     """Skip a param when the backend's package isn't installed (e.g. funasr in CI)."""
     return pytest.mark.skipif(
@@ -49,6 +57,14 @@ def _needs(module: str):
         pytest.param(
             "sherpa", "auto", ["--sherpa-streaming"], marks=_needs("sherpa_onnx")
         ),
+        # onnx-asr's int8 Whisper base (~110 MB): the smallest English model it
+        # knows. The defaults it serves (GigaAM, LT_ausys, Canary) are 0.3-3 GB.
+        pytest.param(
+            "onnx-asr",
+            "whisper-base",
+            ["--onnx-quantization", "int8"],
+            marks=_needs("onnx_asr"),
+        ),
         pytest.param(
             "funasr", "FunAudioLLM/SenseVoiceSmall", [], marks=_needs("funasr")
         ),
@@ -68,6 +84,13 @@ async def test_faster_whisper(stt_library: str, model: str, extra_args: list) ->
         # _START_TIMEOUT covers starting up rather than the download.
         await asyncio.to_thread(
             _download_sherpa_model, "--sherpa-streaming" in extra_args
+        )
+    elif stt_library == "onnx-asr":
+        # As for sherpa: download before the server's start timeout begins.
+        await asyncio.to_thread(
+            _download_onnx_asr_model,
+            model,
+            extra_args[extra_args.index("--onnx-quantization") + 1],
         )
 
     proc = await asyncio.create_subprocess_exec(
