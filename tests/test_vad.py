@@ -102,3 +102,11 @@ def test_settled_span_of_silence_is_none() -> None:
     clipper = StreamingSpeechClipper()
     clipper.process(_silence(2.0))
     assert clipper.settled_span() is None
+
+
+def test_clip_keeps_the_last_complete_window() -> None:
+    # The command without padding ends on a full window of speech. Appending
+    # one sample must not change whether that window is processed.
+    audio = _speech_only()
+    assert audio
+    assert clip_to_speech(audio, pad_ms=0) == clip_to_speech(audio + b"\0\0", pad_ms=0)
