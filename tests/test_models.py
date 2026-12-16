@@ -845,6 +845,8 @@ def test_auto_with_explicit_model_reports_the_whisper_list() -> None:
         ("en_GB", SttLibrary.SHERPA),
         ("ru-RU", SttLibrary.ONNX_ASR),
         ("lt-LT", SttLibrary.ONNX_ASR),
+        ("ja-JP", SttLibrary.FUNASR),
+        ("ko_KR", SttLibrary.FUNASR),
         # Cantonese must not be flattened to Mandarin on the way through.
         ("zh-HK", SttLibrary.FUNASR),
         ("de-CH", SttLibrary.SHERPA),

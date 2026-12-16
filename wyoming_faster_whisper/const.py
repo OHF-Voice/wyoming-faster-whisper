@@ -97,7 +97,12 @@ def sense_voice_language(language: Optional[str]) -> Optional[str]:
     if not language:
         return None
 
-    return _SENSE_VOICE_LANGUAGES.get(normalize_language_tag(language))
+    # Prefer exact matches (zh-HK is Cantonese), then accept region tags
+    # like ja-JP and ko-KR the same way as their bare language codes.
+    code = normalize_language_tag(language)
+    return _SENSE_VOICE_LANGUAGES.get(code) or _SENSE_VOICE_LANGUAGES.get(
+        base_language(code)
+    )
 
 
 # Advertised form of the keys above (regions upper-cased, as HA writes them).
