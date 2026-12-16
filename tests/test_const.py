@@ -27,6 +27,10 @@ from wyoming_faster_whisper.const import (
         ("ko", "ko"),
         ("en", "en"),
         # Locale-style codes (e.g. from Home Assistant / intent-sentences).
+        ("ja-JP", "ja"),
+        ("ko_KR", "ko"),
+        ("en-US", "en"),
+        ("yue-HK", "yue"),
         ("zh-CN", "zh"),
         ("zh-TW", "zh"),
         ("zh-HK", "yue"),  # Hong Kong audio is typically Cantonese
@@ -37,6 +41,7 @@ from wyoming_faster_whisper.const import (
         ("JA", "ja"),
         # Unsupported / empty -> None (caller falls back to auto-detect).
         ("de", None),
+        ("de-DE", None),
         ("es", None),
         ("auto", None),
         ("", None),
