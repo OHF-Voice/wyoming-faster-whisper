@@ -82,6 +82,8 @@ class ModelLoader:
         vad_clip_libraries: Optional[Set[SttLibrary]] = None,
         avg_logprob_cutoff: Optional[float] = None,
         min_words: int = 1,
+        funasr_hotwords: Optional[str] = None,
+        funasr_hotwords_file: Optional[str] = None,
     ) -> None:
         self.preferred_stt_library = preferred_stt_library
         self.preferred_language = preferred_language
@@ -112,6 +114,9 @@ class ModelLoader:
         # faster-whisper only
         self.avg_logprob_cutoff = avg_logprob_cutoff
         self.min_words = min_words
+        # FunASR 文本层热词纠正（识别后替换错字）
+        self.funasr_hotwords = funasr_hotwords
+        self.funasr_hotwords_file = funasr_hotwords_file
 
         self._transcriber: Dict[TRANSCRIBER_KEY, Transcriber] = {}
         self._transcriber_lock: Dict[TRANSCRIBER_KEY, asyncio.Lock] = defaultdict(
@@ -437,6 +442,8 @@ class ModelLoader:
                 cache_dir=self.download_dir,
                 local_files_only=local_files_only,
                 device=self.device,
+                hotwords=self.funasr_hotwords,
+                hotwords_file=self.funasr_hotwords_file,
             )
 
         return FasterWhisperTranscriber(
