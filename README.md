@@ -260,6 +260,44 @@ prompt, ahead of anything discovered from Home Assistant.
 This biases `faster-whisper` and `qwen3-asr`, the backends that take a prompt.
 Others ignore it.
 
+### FunASR Hotword Correction
+
+FunASR (SenseVoice) often mis-transcribes homophones in low-quality audio such
+as WeChat's 8 kHz AMR. For example, the command 「关闭布帘」(close the curtain)
+comes back as 「关闭不帘」/「关闭可联」/「关闭不联」, which a voice assistant
+cannot parse. Hotword correction rewrites the transcript after recognition using
+explicit `wrong=>right` mappings, longest match first.
+
+Inline on the command line:
+
+```sh
+script/run --stt-library funasr \
+    --funasr-hotwords $'不帘=>布帘\n不联=>布帘\n可联=>布帘'
+```
+
+Or from a file (`#` starts a comment line):
+
+```sh
+script/run --stt-library funasr \
+    --funasr-hotwords-file /data/hotwords.txt
+```
+
+File format:
+
+```
+# wrong=>right, one per line
+不帘=>布帘
+不联=>布帘
+可联=>布帘
+```
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `--funasr-hotwords` | | Inline hotword mappings, `wrong=>right`, one per line. |
+| `--funasr-hotwords-file` | | Path to a hotword mapping file (`#` starts a comment line). |
+
+FunASR backend only; other backends ignore both options.
+
 ### Distil-Whisper models are not compatible
 
 Distil-Whisper checkpoints (`Systran/faster-distil-whisper-*`, `distil-small.en`,
