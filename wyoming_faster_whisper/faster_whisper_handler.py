@@ -1,6 +1,7 @@
 """Event handler for clients of the server."""
 
 import logging
+import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional, Union
 
@@ -77,9 +78,21 @@ class FasterWhisperTranscriber(Transcriber):
         if self.task:
             kwargs["task"] = self.task
 
-        segments, _info = self.model.transcribe(str(wav_path), **kwargs)
-        text = " ".join(segment.text for segment in self._keep_confident(segments))
-        return text
+        def transcribe_once() -> str:
+            segments, _info = self.model.transcribe(str(wav_path), **kwargs)
+            # Decoding is lazy, so errors can occur during iteration too.
+            return " ".join(segment.text for segment in self._keep_confident(segments))
+
+        try:
+            return transcribe_once()
+        except RuntimeError as exc:
+            if "cuda failed with error out of memory" not in str(exc).lower():
+                raise
+            _LOGGER.warning("CUDA out of memory during transcription. Retrying once.")
+
+        # Release the failed generator and traceback before retrying.
+        time.sleep(0.5)
+        return transcribe_once()
 
     def _keep_confident(self, segments: Iterable[Any]) -> Iterable[Any]:
         """Drop segments below --whisper-avg-logprob-cutoff.
