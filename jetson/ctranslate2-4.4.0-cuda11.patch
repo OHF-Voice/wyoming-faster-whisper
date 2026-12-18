@@ -1,0 +1,13 @@
+diff --git a/src/ops/mean_gpu.cu b/src/ops/mean_gpu.cu
+index a57a679..de55a0b 100644
+--- a/src/ops/mean_gpu.cu
++++ b/src/ops/mean_gpu.cu
+@@ -33,6 +33,6 @@ namespace ctranslate2 {
+       if (threadIdx.x == 0) {
+-        output[blockIdx.x] = sum;
+         if (!get_sum)
+-          output[blockIdx.x] /= AccumT(axis_size);
++          sum /= AccumT(axis_size);
++        output[blockIdx.x] = sum;
+       }
+     }

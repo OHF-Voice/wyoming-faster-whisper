@@ -1,0 +1,29 @@
+services:
+  faster-whisper:
+    image: wyoming-whisper:xavier
+    container_name: faster-whisper
+    network_mode: host
+    runtime: nvidia
+    restart: unless-stopped
+    volumes:
+      - whisper-data:/data
+    command:
+      - --uri
+      - tcp://0.0.0.0:10300
+      - --model
+      - base-int8
+      - --language
+      - en
+      - --device
+      - cuda
+      - --compute-type
+      - int8
+      - --data-dir
+      - /data
+      - --download-dir
+      - /data
+      - --vad-endpointing
+      - "0.7"
+
+volumes:
+  whisper-data:

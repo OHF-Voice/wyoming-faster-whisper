@@ -1,0 +1,20 @@
+ARG JETSON_BASE
+FROM ${JETSON_BASE}
+
+COPY ct2/ /opt/ct2/
+COPY ctranslate2-4.4.0-cp311-cp311-linux_aarch64.whl /tmp/
+COPY wyoming-faster-whisper/pyproject.toml wyoming-faster-whisper/README.md /opt/wyoming-faster-whisper/
+COPY wyoming-faster-whisper/wyoming_faster_whisper/ /opt/wyoming-faster-whisper/wyoming_faster_whisper/
+
+RUN printf "/opt/ct2/lib\n" > /etc/ld.so.conf.d/ctranslate2.conf \
+    && ldconfig \
+    && python3.11 -m pip install --upgrade pip setuptools wheel \
+    && python3.11 -m pip install \
+      /tmp/ctranslate2-4.4.0-cp311-cp311-linux_aarch64.whl \
+      "faster-whisper==1.2.1" \
+      /opt/wyoming-faster-whisper \
+    && rm /tmp/ctranslate2-4.4.0-cp311-cp311-linux_aarch64.whl
+
+ENV LD_LIBRARY_PATH=/opt/ct2/lib:/usr/local/lib:/usr/local/cuda/lib64
+WORKDIR /opt/wyoming-faster-whisper
+ENTRYPOINT ["python3.11", "-m", "wyoming_faster_whisper"]
