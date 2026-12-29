@@ -11,6 +11,7 @@ produces for each clip, so the assertions are deterministic for a fixed model.
 """
 
 import unicodedata
+from unittest.mock import Mock
 
 import pytest
 
@@ -55,6 +56,36 @@ _UNSUPPORTED = [
     ("auto", "de", "Schalte das Wohnzimmerlicht ein."),
     ("auto", "es", "Enciende la luz del salón."),
 ]
+
+
+@pytest.mark.parametrize(
+    ("model_type", "language", "expected"),
+    [
+        ("SenseVoiceSmall", "zh-CN", "zh"),
+        ("SenseVoiceSmall", "zh-HK", "yue"),
+        ("SenseVoiceSmall", None, "auto"),
+        ("Paraformer", "zh-CN", None),
+    ],
+)
+def test_local_model_language(tmp_path, monkeypatch, model_type, language, expected):
+    """Pass language hints to a local SenseVoice snapshot regardless of its name."""
+    monkeypatch.chdir(tmp_path)
+    model_dir = tmp_path / "snapshot"
+    model_dir.mkdir()
+    model = Mock(kwargs={"model": model_type})
+    model.generate.return_value = [{"text": "hello"}]
+    monkeypatch.setattr(
+        "wyoming_faster_whisper.funasr_handler.AutoModel", Mock(return_value=model)
+    )
+    transcriber = FunASRTranscriber(model_dir.name, tmp_path, local_files_only=True)
+
+    transcriber.transcribe(_DIR / "living_room_light_zh.wav", language=language)
+
+    kwargs = model.generate.call_args.kwargs
+    if expected is None:
+        assert "language" not in kwargs
+    else:
+        assert kwargs["language"] == expected
 
 
 @pytest.fixture(scope="module")
