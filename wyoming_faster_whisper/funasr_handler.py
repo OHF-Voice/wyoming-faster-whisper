@@ -77,6 +77,11 @@ class FunASRTranscriber(Transcriber):
                 disable_update=True,
             )
 
+        # A local snapshot may have an arbitrary directory name. FunASR
+        # resolves the model type from its configuration during loading.
+        if getattr(self.model, "kwargs", {}).get("model") == "SenseVoiceSmall":
+            self._is_sense_voice = True
+
     def transcribe(
         self,
         wav_path: Union[str, Path],
