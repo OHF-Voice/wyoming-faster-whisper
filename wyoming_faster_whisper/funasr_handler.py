@@ -95,7 +95,13 @@ class FunASRTranscriber(Transcriber):
             assert wav_file.getnchannels() == 1, "Audio must be mono"
             audio_bytes = wav_file.readframes(wav_file.getnframes())
 
-        audio = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+        pcm = np.frombuffer(audio_bytes, dtype=np.int16)
+        # SenseVoice can produce text for digital silence. Keep even the quietest
+        # nonzero samples, leaving speech detection to the configured VAD.
+        if not pcm.any():
+            return ""
+
+        audio = pcm.astype(np.float32) / 32768.0
 
         gen_kwargs = {"input": audio, "cache": {}, "use_itn": True, "batch_size_s": 300}
         if self._is_sense_voice:
