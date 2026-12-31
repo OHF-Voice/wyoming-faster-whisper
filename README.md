@@ -122,6 +122,7 @@ language, from whichever extras are installed:
 | `ru` | `onnx-asr`: GigaAM |
 | `lt` | `onnx-asr`: LT_ausys |
 | `zh`, `yue`, `ja`, `ko` | `funasr`: SenseVoice |
+| `sd` | `faster-whisper`: `sahillatif0/faster-whisper-tiny-sindhi-int8` on ARM, `sahillatif0/faster-whisper-small-sindhi-int8` on CPU, `sahillatif0/faster-whisper-medium-sindhi` on GPU |
 | everything else | `faster-whisper`: `tiny-int8` on ARM, `base-int8` otherwise |
 
 [Fluid Speech Pro](https://huggingface.co/rhasspy/fluid-speech-pro-onnx-int8) is

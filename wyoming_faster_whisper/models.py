@@ -744,6 +744,23 @@ def guess_model(
         return "FunAudioLLM/SenseVoiceSmall"
 
     # faster-whisper
+    if base == "sd":
+        # Generic Whisper scores >100% WER on Perso-Arabic Sindhi. Use the
+        # language-specific CTranslate2 fine-tunes instead.
+        if gpu:
+            # FP16 Medium (1.53 GB, CC-BY-4.0); parent FLEURS sd_in test:
+            # 19.97% WER / 8.60% CER all clips, 16.17% WER / 5.56% CER pure Sindhi.
+            return "sahillatif0/faster-whisper-medium-sindhi"
+
+        if is_arm:
+            # INT8 Tiny (~44 MB, Apache-2.0); parent FLEURS sd_in test:
+            # 32.86% WER / 14.53% CER all clips, 28.93% WER / 11.38% CER pure Sindhi.
+            return "sahillatif0/faster-whisper-tiny-sindhi-int8"
+
+        # INT8 Small (~250 MB, Apache-2.0); parent FLEURS sd_in test:
+        # 22.48% WER / 9.12% CER all clips, 19.44% WER / 6.88% CER pure Sindhi.
+        return "sahillatif0/faster-whisper-small-sindhi-int8"
+
     if gpu:
         # float16 weights, and one size up: a GPU can afford it, and small is
         # where Whisper's accuracy starts being worth the download. Larger
