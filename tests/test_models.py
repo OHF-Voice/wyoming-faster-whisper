@@ -397,6 +397,28 @@ def test_faster_whisper_gpu_default_ignores_arm() -> None:
     ) == guess_model(SttLibrary.FASTER_WHISPER, "en", is_arm=False, gpu=True)
 
 
+@pytest.mark.parametrize("language", ["sd", "sd-PK", "SD"])
+def test_faster_whisper_selects_sindhi_models(language) -> None:
+    # AUTO keeps Sindhi on faster-whisper, picking the fine-tuned model per device.
+    assert _guess(SttLibrary.AUTO, language) == SttLibrary.FASTER_WHISPER
+    assert (
+        guess_model(SttLibrary.FASTER_WHISPER, language, is_arm=False, gpu=False)
+        == "sahillatif0/faster-whisper-small-sindhi-int8"
+    )
+    assert (
+        guess_model(SttLibrary.FASTER_WHISPER, language, is_arm=True, gpu=False)
+        == "sahillatif0/faster-whisper-tiny-sindhi-int8"
+    )
+    assert (
+        guess_model(SttLibrary.FASTER_WHISPER, language, is_arm=False, gpu=True)
+        == "sahillatif0/faster-whisper-medium-sindhi"
+    )
+    assert (
+        guess_model(SttLibrary.FASTER_WHISPER, language, is_arm=True, gpu=True)
+        == "sahillatif0/faster-whisper-medium-sindhi"
+    )
+
+
 @pytest.mark.parametrize(
     "library",
     [
